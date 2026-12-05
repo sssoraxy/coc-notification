@@ -1,0 +1,404 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import UIKit
+
+struct RootView: View {
+    @EnvironmentObject private var model: AppModel
+    var body: some View {
+        TabView(selection: $model.selectedTab) {
+            NavigationStack { DashboardView() }.tabItem { Label("升级", systemImage: "hammer.fill") }.tag(0)
+            NavigationStack { WarsView() }.tabItem { Label("战争", systemImage: "shield.lefthalf.filled") }.tag(1)
+            NavigationStack { SettingsView() }.tabItem { Label("设置", systemImage: "gearshape.fill") }.tag(2)
+        }
+        .sheet(isPresented: $model.showImport) { ImportView() }
+        .sheet(item: $model.detail) {
+            UpgradeDetailView(selection: $0).presentationDetents([.height(420), .large]).presentationDragIndicator(.visible)
+        }
+        .overlay(alignment: .top) {
+            ToastBanner()
+        }
+        .alert("COC小助手", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
+            Button("好", role: .cancel) { model.message = nil }
+        } message: { Text(model.message ?? "") }
+    }
+}
+
+struct DashboardView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var managing: Account?
+    @State private var boosting: Account?
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    header
+                    NotificationStatusCard(compact: true)
+                    if model.database.accounts.isEmpty { welcome }
+                    else {
+                        if model.database.accounts.count > 1 { accountSelector }
+                        ForEach(model.visibleAccounts) { account in accountCard(account, date: context.date) }
+                        Text("进度依据最近一次游戏导出计算。使用宝石、魔法物品或更换升级后，请重新导出同步。")
+                            .font(.system(size: 10)).foregroundStyle(.secondary).padding(.horizontal, 4)
+                    }
+                }.padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 16)
+            }.background(AppPalette.background.ignoresSafeArea())
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .refreshable { await model.refreshOnline(force: true) }
+        .sheet(item: $managing) { AccountSettingsView(tag: $0.tag) }
+        .sheet(item: $boosting) { BoostsView(tag: $0.tag) }
+    }
+    private var header: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("COC小助手").font(.system(size: 25, weight: .bold, design: .rounded))
+                let count = model.visibleAccounts.flatMap { $0.active(at: Date()) }.count
+                let free = model.visibleAccounts.reduce(0) { $0 + $1.workSlots(for: .builder, at: Date()).free }
+                Text("\(model.database.accounts.count) 个村庄 · \(count) 项升级 · 工人空闲 \(free)")
+                    .font(.system(size: 10)).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Menu {
+                ForEach(AppAppearance.allCases) { appearance in
+                    Button { Task { await model.mutate { $0.settings.appearance = appearance } } } label: {
+                        if model.appearance == appearance { Label(appearance.title, systemImage: "checkmark") }
+                        else { Text(appearance.title) }
+                    }
+                }
+            } label: {
+                Image(systemName: "circle.lefthalf.filled").font(.system(size: 17)).frame(width: 32, height: 32)
+            }.accessibilityLabel("外观设置")
+            Button { model.showImport = true } label: {
+                Image(systemName: "plus").font(.system(size: 17, weight: .semibold)).frame(width: 34, height: 34)
+                    .background(AppPalette.accent.opacity(0.10), in: Circle())
+            }.accessibilityLabel("导入村庄数据").accessibilityIdentifier("importVillageButton")
+        }
+    }
+    private var welcome: some View {
+        VStack(spacing: 16) {
+            ZStack {
+                Circle().fill(AppPalette.accent.opacity(0.07)).frame(width: 88, height: 88)
+                Image(systemName: "building.2.crop.circle.fill").font(.system(size: 58)).foregroundStyle(AppPalette.accent)
+            }.padding(.top, 8)
+            VStack(spacing: 10) {
+                Text("让村庄的进度，来到桌面").font(.title3.bold())
+                Text("复制游戏中的数据导出，即可追踪建筑、研究与战宠升级。完成时，系统会提醒你。")
+                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center).lineSpacing(5)
+            }
+            Button { Task { await model.importClipboard() } } label: {
+                Label("读取剪贴板并导入", systemImage: "doc.on.clipboard").frame(maxWidth: .infinity).padding(.vertical, 7)
+            }.buttonStyle(.borderedProminent).disabled(model.isImporting)
+            NavigationLink { GuideView() } label: { Label("导入、桌面卡片与自动化教程", systemImage: "questionmark.circle").font(.footnote) }
+        }.padding(8).trackerCard()
+    }
+    private var accountSelector: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                accountChip("全部", tag: nil)
+                ForEach(model.database.orderedAccounts) { account in accountChip(account.name, tag: account.tag) }
+            }
+        }
+    }
+    private func accountChip(_ name: String, tag: String?) -> some View {
+        Button { Task { await model.selectAccount(tag) } } label: {
+            Text(name).font(.system(size: 12, weight: .semibold)).padding(.horizontal, 12).padding(.vertical, 6)
+                .foregroundStyle(model.selectedAccount == tag ? Color.white : Color.secondary)
+                .background(model.selectedAccount == tag ? AppPalette.accent : AppPalette.surface, in: Capsule())
+        }.buttonStyle(.plain)
+    }
+    private func accountCard(_ account: Account, date: Date) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(account.name).font(.system(size: 16, weight: .bold))
+                    Text("\(account.tag) · \(account.lastExport.formatted(.relative(presentation: .numeric)))同步")
+                        .font(.system(size: 9)).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { Task { await model.importClipboard(for: account.tag) } } label: {
+                    HStack(spacing: 4) {
+                        if model.syncingTag == account.tag { ProgressView().controlSize(.mini) }
+                        else { Image(systemName: "arrow.triangle.2.circlepath") }
+                        Text("同步")
+                    }.font(.system(size: 11, weight: .semibold))
+                }.buttonStyle(.bordered).controlSize(.small).disabled(model.isImporting)
+                    .accessibilityIdentifier("syncVillage-\(account.tag)")
+                Menu {
+                    Button("管理账号", systemImage: "person.crop.circle") { managing = account }
+                    Button("药水与小食", systemImage: "flask") { boosting = account }
+                    Button("打开游戏", systemImage: "arrow.up.right.square") { model.openGame() }
+                } label: { Image(systemName: "ellipsis").frame(width: 24, height: 28).foregroundStyle(.secondary) }
+            }
+            let items = account.active(at: date)
+            if !account.cooldowns.isEmpty {
+                CooldownCard(account: account, date: date)
+            }
+            if items.isEmpty {
+                Label("当前没有进行中的升级", systemImage: "checkmark.circle").font(.subheadline).foregroundStyle(.green).padding(.vertical, 10)
+            } else {
+                ForEach(UpgradeCategory.allCases) { category in
+                    let upgrades = items.filter { $0.category == category }
+                    if !upgrades.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(alignment: .top, spacing: 5) {
+                                Label(category.title, systemImage: category.symbol)
+                                    .accessibilityIdentifier("upgradeCategory-\(category.rawValue)-\(account.tag)")
+                                Spacer(minLength: 0)
+                                if category == .builder || category == .lab {
+                                    let slots = account.workSlots(for: category, at: date)
+                                    Text("空闲 \(slots.availability)").fixedSize()
+                                } else { Text("\(upgrades.count) 项").fixedSize() }
+                            }.font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.color(for: category))
+                            let boosts = account.activeBoosts(for: category, at: date)
+                            if !boosts.isEmpty {
+                                BoostFlowLayout(spacing: 8) {
+                                    ForEach(boosts) { boost in
+                                        HStack(spacing: 3) {
+                                            Text(boost.title)
+                                            CountdownText(end: boost.end, finishedText: "已结束", date: date, showsDays: false)
+                                        }.font(.system(size: 9, weight: .medium))
+                                            .accessibilityElement(children: .combine)
+                                            .accessibilityIdentifier("boostHeader-\(category.rawValue)-\(boost.id)")
+                                    }
+                                }.foregroundStyle(AppPalette.color(for: category))
+                            }
+                            ForEach(upgrades) { item in
+                                Button { model.detail = UpgradeSelection(tag: account.tag, upgradeID: item.id) } label: {
+                                    DashboardUpgradeRow(item: item, date: date, style: model.database.settings.progress)
+                                }.buttonStyle(.plain).accessibilityIdentifier("upgrade-\(item.id)")
+                            }
+                        }
+                    }
+                }
+            }
+            let boosts = account.boosts.filter { $0.start <= date && $0.end > date }
+            if !boosts.isEmpty {
+                Button { boosting = account } label: {
+                    Label(boosts.map { $0.kind.title }.joined(separator: " · "), systemImage: "bolt.fill")
+                        .font(.system(size: 10)).foregroundStyle(AppPalette.accent).lineLimit(2)
+                }
+            }
+            if date.timeIntervalSince(account.lastExport) > 86400 {
+                Label("已超过一天未同步，建议重新导出", systemImage: "clock.badge.exclamationmark")
+                    .font(.caption2).foregroundStyle(.orange.opacity(0.85))
+            }
+            let completed = account.upgrades.filter { $0.end <= date }
+            if !completed.isEmpty {
+                DisclosureGroup("已完成 \(completed.count) 项") {
+                    ForEach(completed) { item in
+                        Button { model.detail = UpgradeSelection(tag: account.tag, upgradeID: item.id) } label: {
+                            UpgradeRow(item: item, date: date, theme: model.theme, style: .bars, compact: true, tint: AppPalette.color(for: item.category)).padding(.vertical, 3)
+                        }.buttonStyle(.plain)
+                    }
+                }.font(.caption).foregroundStyle(.secondary)
+            }
+        }.trackerCard()
+    }
+}
+
+// Wrap whole name/countdown pairs so simultaneous boosts stay readable on
+// narrow phones and larger text sizes, without truncating a second boost.
+struct BoostFlowLayout: Layout {
+    var spacing: CGFloat = 5
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrangement(width: proposal.width ?? 320, subviews: subviews).size
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let result = arrangement(width: bounds.width, subviews: subviews)
+        for (index, point) in result.positions.enumerated() {
+            subviews[index].place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y),
+                                  anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: nil))
+        }
+    }
+    private func arrangement(width: CGFloat, subviews: Subviews) -> (size: CGSize, positions: [CGPoint]) {
+        let width = max(0, width)
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
+        var positions: [CGPoint] = []
+        for view in subviews {
+            let size = view.sizeThatFits(ProposedViewSize(width: width, height: nil))
+            if x > 0, x + size.width > width { x = 0; y += rowHeight + spacing; rowHeight = 0 }
+            positions.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return (CGSize(width: width, height: y + rowHeight), positions)
+    }
+}
+
+struct NotificationStatusCard: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.openURL) private var openURL
+    var compact = false
+    var body: some View {
+        let report = model.notifications
+        if compact {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 7) {
+                    Image(systemName: report.allowed ? "bell.badge.fill" : "bell.slash.fill")
+                        .foregroundStyle(report.allowed ? Color.green : Color.orange)
+                    Text(model.database.settings.notificationsEnabled ? (report.allowed ? "完成提醒 · \(report.scheduled) 条已安排" : "系统通知未开启") : "完成提醒已暂停")
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if !report.allowed {
+                        Button("开启") {
+                            if report.authorization == .denied { openURL(URL(string: UIApplication.openNotificationSettingsURLString)!) }
+                            else { Task { await model.requestNotifications() } }
+                        }
+                    }
+                    Menu("测试") {
+                        Button("5 秒升级通知测试") { Task { await model.testNotification() } }
+                        Button("5 秒冷却提醒测试") { Task { await model.testNotification(cooldown: true) } }
+                        Button("系统通知设置") { openURL(URL(string: UIApplication.openNotificationSettingsURLString)!) }
+                    }
+                }.font(.system(size: 11, weight: .medium))
+                if let error = report.error { Text(error).font(.system(size: 9)).foregroundStyle(.orange) }
+                if report.total > NotificationPlan.limit {
+                    Text("优先安排最近 60 条，请定期打开应用补排。") .font(.system(size: 9)).foregroundStyle(.secondary)
+                }
+            }.padding(.horizontal, 10).padding(.vertical, 9)
+                .background(Color.green.opacity(0.065), in: RoundedRectangle(cornerRadius: 10))
+        } else {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: report.allowed ? "bell.badge.fill" : "bell.slash.fill")
+                    .font(.title3).foregroundStyle(report.allowed ? Color(hex: 0x8ADDB2) : .orange)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(model.database.settings.notificationsEnabled ? report.title : "升级提醒已暂停").font(.system(size: 14, weight: .semibold))
+                    if report.allowed, model.database.settings.notificationsEnabled {
+                        Text("已安排 \(report.scheduled) 条提醒" + (report.nextDate.map { " · 下一条 " + $0.formatted(.dateTime.month().day().hour().minute()) } ?? ""))
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else { Text("允许系统通知后，升级完成时即可收到提醒。") .font(.caption).foregroundStyle(.secondary) }
+                }
+                Spacer(minLength: 0)
+            }
+            if !report.allowed {
+                Button(report.authorization == .denied ? "前往系统设置开启通知" : "允许升级完成通知") {
+                    if report.authorization == .denied { openURL(URL(string: UIApplication.openNotificationSettingsURLString)!) }
+                    else { Task { await model.requestNotifications() } }
+                }.buttonStyle(.bordered).font(.caption.bold())
+            } else if !report.alertEnabled || !report.soundEnabled {
+                Button("在系统设置检查横幅与声音") { openURL(URL(string: UIApplication.openNotificationSettingsURLString)!) }.font(.caption)
+            }
+            if let error = report.error { Text(error).font(.caption).foregroundStyle(.orange) }
+            HStack(spacing: 16) {
+                Button("5 秒测试通知") { Task { await model.testNotification() } }
+                Button("测试冷却提醒") { Task { await model.testNotification(cooldown: true) } }
+            }.font(.caption.weight(.medium))
+            if report.total > NotificationPlan.limit {
+                Text("共有 \(report.total) 条未来提醒，目前优先安排最近 \(NotificationPlan.limit) 条。请定期打开应用，补排后续提醒。")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+        }.padding(16).background(Color(hex: 0x8ADDB2).opacity(0.055), in: RoundedRectangle(cornerRadius: 18))
+        }
+    }
+}
+
+struct UpgradeDetailView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let selection: UpgradeSelection
+    var body: some View {
+        NavigationStack {
+            if let account = model.database.accounts[selection.tag], let item = account.upgrades.first(where: { $0.id == selection.upgradeID }) {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    List {
+                        Section {
+                            VStack(spacing: 16) {
+                                UpgradeIcon(item: item, color: AppPalette.color(for: item.category), size: 90)
+                                Text(item.label).font(.title2.bold()).multilineTextAlignment(.center)
+                                Text(DisplayTime.remaining(until: item.end, now: context.date)).font(.title3.monospacedDigit()).foregroundStyle(AppPalette.accent)
+                                ProgressMark(item: item, date: context.date, color: AppPalette.accent, style: .bars)
+                            }.frame(maxWidth: .infinity).padding(.vertical, 18)
+                        }
+                        Section("完成提醒") {
+                            LabeledContent("预计完成", value: item.end.formatted(.dateTime.year().month().day().hour().minute().second()))
+                            LabeledContent("所属账号", value: account.name)
+                            LabeledContent("通知", value: notificationStatus(item))
+                            Text("完成时间以最近导出与已记录的加成为依据。专注模式或通知摘要可能使横幅延后显示。")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Section("升级信息") {
+                            LabeledContent("类别", value: item.category.title)
+                            LabeledContent("数据同步", value: account.lastExport.formatted(date: .abbreviated, time: .standard))
+                            if item.goblin { Label("由哥布林工人 / 研究员负责", systemImage: "person.fill") }
+                            if item.helperAssigned { Label("已分配助手", systemImage: "person.fill.badge.plus") }
+                            if let end = item.helperEnd { LabeledContent("本次助手工作结束", value: end.formatted(date: .omitted, time: .standard)) }
+                            if item.geared { Text("该建筑已强化，当前升级仍按主世界建筑计算。") }
+                            Text(item.durationEstimated ? "完整升级时长未知，进度条从首次导入估算；完成提醒使用导出的剩余时间计算。" : "进度条使用游戏资料中的升级时长估算，完成提醒使用导出的剩余时间计算。")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Button("打开部落冲突") { model.openGame() }
+                    }
+                }.navigationTitle("升级详情").navigationBarTitleDisplayMode(.inline)
+            } else {
+                VStack(spacing: 12) {
+                    Text("升级记录已更新").font(.headline)
+                    Button("查看最新进度") { dismiss() }
+                }.frame(maxWidth: .infinity).padding(24)
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button("关闭详情") { dismiss() }.font(.subheadline.weight(.medium)).padding(.vertical, 8)
+        }
+    }
+    private func notificationStatus(_ item: Upgrade) -> String {
+        if item.end <= Date() { return "已到完成时间" }
+        if !model.notifications.allowed { return "尚未授权" }
+        if !model.database.settings.notificationsEnabled { return "已暂停" }
+        let scheduled = NotificationPlan.next(database: model.database, now: Date()).contains { $0.accountTag == selection.tag && abs($0.date.timeIntervalSince(item.end)) < 1 }
+        return scheduled && model.notifications.error == nil ? "已安排系统提醒" : "等待排程，请检查通知状态"
+    }
+}
+
+struct CooldownCard: View {
+    let account: Account
+    let date: Date
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(account.cooldowns) { cooldown in
+                VStack(spacing: 3) {
+                    Label(cooldown.kind.title, systemImage: cooldown.kind.symbol).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
+                    if cooldown.effectiveReadyAt <= date {
+                        Text("已就绪").font(.system(size: 11, weight: .semibold)).foregroundStyle(.green).frame(height: 25)
+                    } else {
+                        let parts = DisplayTime.remaining(until: cooldown.effectiveReadyAt, now: date).split(separator: " ")
+                        VStack(spacing: 1) {
+                            Text(parts.prefix(2).joined(separator: " "))
+                            Text(parts.suffix(2).joined(separator: " "))
+                        }.font(.system(size: 10, weight: .medium, design: .rounded)).monospacedDigit()
+                            .foregroundStyle(AppPalette.accent).frame(height: 25)
+                    }
+                }.frame(maxWidth: .infinity).padding(.vertical, 6)
+                    .background(AppPalette.background, in: RoundedRectangle(cornerRadius: 9))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(cooldown.kind.title)，\(DisplayTime.remaining(until: cooldown.effectiveReadyAt, now: date, finishedText: "已就绪"))")
+            }
+        }
+    }
+}
+
+struct DashboardUpgradeRow: View {
+    let item: Upgrade
+    let date: Date
+    let style: ProgressStyle
+    private var color: Color { AppPalette.color(for: item.category) }
+    var body: some View {
+        HStack(spacing: 8) {
+            UpgradeIcon(item: item, color: color, size: 28)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 4) {
+                    Text(item.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Text(item.supercharge ? "充能" : "→ \(item.targetLevel)").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Text((item.durationEstimated ? "≈" : "") + "\(Int(item.progress(at: date) * 100))%")
+                        .font(.system(size: 9, weight: .semibold)).monospacedDigit().foregroundStyle(color)
+                        .padding(.horizontal, 5).padding(.vertical, 1).background(color.opacity(0.10), in: Capsule())
+                }
+                CountdownText(end: item.end, date: date).font(.system(size: 11, weight: .medium)).foregroundStyle(color)
+                ProgressMark(item: item, date: date, color: color, style: style == .rings ? .bars : style, compact: true).frame(height: 3)
+            }
+        }.padding(.vertical, 3).foregroundStyle(.primary)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(item.label)，\(DisplayTime.remaining(until: item.end, now: date))")
+    }
+}

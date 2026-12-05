@@ -1,0 +1,348 @@
+import SwiftUI
+import WidgetKit
+
+struct WidgetPanel: View {
+    let database: Database
+    let accountTag: String?
+    let date: Date
+    let family: WidgetFamily
+    let theme: AppTheme
+    let style: ProgressStyle
+    var preview = false
+    private var accounts: [Account] {
+        accountTag.flatMap { database.accounts[$0] }.map { [$0] } ?? database.orderedAccounts
+    }
+    private var items: [WidgetUpgradeItem] {
+        accounts.flatMap { account in account.active(at: date).map { WidgetUpgradeItem(account: account, upgrade: $0) } }
+            .sorted { $0.upgrade.end < $1.upgrade.end }
+    }
+    private var singleAccount: Account? { accounts.count == 1 ? accounts.first : nil }
+    private var cooldowns: [Cooldown] { singleAccount?.cooldowns ?? [] }
+    private var war: War? {
+        guard let clan = singleAccount?.clan, let war = database.wars[clan.tag]?.war, war.end > date else { return nil }
+        return war
+    }
+    private var padding: CGFloat { family == .systemSmall ? 13 : 12 }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let sections = plan(height: geometry.size.height)
+            VStack(alignment: .leading, spacing: family == .systemSmall ? 7 : 5) {
+                header
+                if accounts.isEmpty {
+                    empty
+                } else if family == .systemSmall {
+                    small
+                } else if items.isEmpty {
+                    Spacer(minLength: 0)
+                    Label("当前没有进行中的升级", systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.green)
+                    Spacer(minLength: 0)
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(sections) { section in
+                            VStack(alignment: .leading, spacing: 2.5) {
+                                sectionHeader(section)
+                                if style == .grid {
+                                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 5) {
+                                        ForEach(section.items) { tile($0) }
+                                    }
+                                } else {
+                                    VStack(spacing: 2.5) { ForEach(section.items) { row($0) } }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                if !accounts.isEmpty, family != .systemSmall {
+                    if family == .systemLarge { cooldownRows; warRow }
+                }
+            }.padding(padding).frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+                .transaction { $0.animation = nil }
+        }.foregroundStyle(.white)
+            .widgetURL(accounts.first.map { TrackerLink.account($0.tag) } ?? URL(string: "rapsvillagetracker://import"))
+    }
+
+    private func plan(height: CGFloat) -> [WidgetUpgradeSection] {
+        let large = family == .systemLarge
+        let cooldownHeight: CGFloat = large && !cooldowns.isEmpty ? 35 : 0
+        let warHeight: CGFloat = large && war != nil ? 19 : 0
+        let reserve: CGFloat = padding * 2 + (large ? 32 : 27) + 9 + cooldownHeight + warHeight
+        let availableHeight = max(0, Double(height - reserve))
+        return WidgetListPlan.sections(accounts: accounts, at: date, availableHeight: availableHeight,
+                                       maximumRows: style == .grid ? 6 : 12,
+                                       sectionExtraHeights: Dictionary(uniqueKeysWithValues: UpgradeCategory.allCases.map {
+                                           ($0, Double(boostRowCount(for: $0)) * 11.5)
+                                       }))
+    }
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("COC小助手").font(.system(size: 8, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
+                Text(singleAccount?.name ?? "全部村庄 · \(accounts.count) 个账号")
+                    .font(.system(size: family == .systemLarge ? 17 : 13, weight: .bold, design: .rounded)).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if family != .systemSmall {
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text(preview ? "布局预览" : syncText).font(.system(size: 8, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.65)).padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(.white.opacity(0.08), in: Capsule())
+                    Text("\(items.count) 项升级中").font(.system(size: 8)).foregroundStyle(.white.opacity(0.4))
+                }
+            }
+        }.frame(height: family == .systemLarge ? 32 : (family == .systemMedium ? 27 : nil))
+    }
+
+    private var syncText: String {
+        guard let synced = accounts.map(\.lastExport).min() else { return "未同步" }
+        let minutes = max(0, Int(date.timeIntervalSince(synced) / 60))
+        if minutes < 1 { return "刚刚同步" }
+        if minutes < 60 { return "\(minutes) 分钟前" }
+        if minutes < 1440 { return "\(minutes / 60) 小时前" }
+        return "\(minutes / 1440) 天前" }
+
+    private func sectionHeader(_ section: WidgetUpgradeSection) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 5) {
+                Text(section.category.title).font(.system(size: 9.5, weight: .bold)).foregroundStyle(theme.color(for: section.category))
+                Spacer(minLength: 1)
+                if section.category == .builder || section.category == .lab {
+                    let slots = accounts.map { $0.workSlots(for: section.category, at: date) }
+                    let total = slots.reduce(0) { $0 + $1.total }
+                    let free = slots.reduce(0) { $0 + $1.free }
+                    Text("空闲 \(free)/\(total)")
+                        .font(.system(size: 8.5)).foregroundStyle(.white.opacity(0.55))
+                }
+            }.frame(height: 12)
+            let boosts = sectionBoosts(section.category)
+            if accounts.count == 1 && boosts.count == 2 {
+                HStack(spacing: 8) {
+                    ForEach(boosts) { boost in
+                        HStack(spacing: 3) {
+                            Text(boost.title).lineLimit(1)
+                            CountdownText(end: boost.end, finishedText: "已结束", date: date, widget: !preview, showsDays: false)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }.font(.system(size: 8.5, weight: .medium)).foregroundStyle(Color(hex: 0xF4C665)).frame(height: 10.5)
+            } else {
+                ForEach(boosts) { boost in
+                    HStack(spacing: 4) {
+                        Text(boost.title).lineLimit(1).minimumScaleFactor(0.75)
+                        CountdownText(end: boost.end, finishedText: "已结束", date: date, widget: !preview, showsDays: false)
+                        Spacer(minLength: 0)
+                    }.font(.system(size: 8.5, weight: .medium)).foregroundStyle(Color(hex: 0xF4C665)).frame(height: 10.5)
+                }
+            }
+        }
+    }
+
+    private func boostRowCount(for category: UpgradeCategory) -> Int {
+        let count = sectionBoosts(category).count
+        return accounts.count == 1 && count == 2 ? 1 : count
+    }
+
+    private func sectionBoosts(_ category: UpgradeCategory) -> [ActiveBoost] {
+        accounts.flatMap { account in
+            account.activeBoosts(for: category, at: date).map { boost in
+                var boost = boost
+                if accounts.count > 1 { boost.title = account.name + " · " + boost.title }
+                return boost
+            }
+        }
+    }
+
+    private func row(_ pair: WidgetUpgradeItem) -> some View {
+        let item = pair.upgrade, color = progressColor(item)
+        return Link(destination: TrackerLink.account(pair.account.tag, upgrade: item.id)) {
+            HStack(spacing: 5) {
+                UpgradeIcon(item: item, color: theme.color(for: item.category), size: 16)
+                    .overlay {
+                        if style == .rings {
+                            Circle().trim(from: 0, to: item.progress(at: date)).stroke(color, lineWidth: 1.5).rotationEffect(.degrees(-90))
+                        }
+                    }
+                Text((accounts.count > 1 ? pair.account.name + " · " : "") + item.name + (item.supercharge ? " · 充能" : " → \(item.targetLevel)"))
+                    .font(.system(size: 11, weight: .semibold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                percent(item, color: color)
+                CountdownText(end: item.end, date: date, widget: !preview)
+                    .font(.system(size: 10, weight: .semibold)).multilineTextAlignment(.trailing)
+                    .frame(width: 136, alignment: .trailing)
+            }.padding(.horizontal, 6.5).padding(.bottom, 2.5).frame(height: 20)
+                .background(.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 6.5))
+                .overlay(alignment: .bottom) { rowProgress(item, color: color) }
+                .clipShape(RoundedRectangle(cornerRadius: 6.5))
+        }.buttonStyle(.plain)
+            .accessibilityLabel("\(pair.account.name)，\(item.label)，\(DisplayTime.remaining(until: item.end, now: date))")
+    }
+
+    private func tile(_ pair: WidgetUpgradeItem) -> some View {
+        let item = pair.upgrade, color = progressColor(item)
+        return Link(destination: TrackerLink.account(pair.account.tag, upgrade: item.id)) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 3) {
+                    Text(item.name + " → \(item.targetLevel)").font(.system(size: 10, weight: .semibold)).lineLimit(1)
+                    Spacer(minLength: 0)
+                    percent(item, color: color)
+                }
+                CountdownText(end: item.end, date: date, widget: !preview).font(.system(size: 8.5, weight: .medium))
+            }.padding(5.5).frame(maxWidth: .infinity, alignment: .leading)
+                .background(.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 6.5))
+                .overlay(alignment: .bottom) { rowProgress(item, color: color) }.clipShape(RoundedRectangle(cornerRadius: 6.5))
+        }.buttonStyle(.plain)
+    }
+
+    private func percent(_ item: Upgrade, color: Color) -> some View {
+        Text((item.durationEstimated ? "≈" : "") + "\(Int(item.progress(at: date) * 100))%")
+            .font(.system(size: 8.5, weight: .bold, design: .rounded)).monospacedDigit()
+            .foregroundStyle(Color.black.opacity(0.8)).padding(.horizontal, 4.5).padding(.vertical, 1.5)
+            .background(color, in: Capsule()).fixedSize()
+    }
+
+    private func rowProgress(_ item: Upgrade, color: Color) -> some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(color.opacity(0.12))
+                if style == .blocks {
+                    HStack(spacing: 1) {
+                        ForEach(0..<12, id: \.self) { index in Rectangle().fill(Double(index) / 12 < item.progress(at: date) ? color : .clear) }
+                    }
+                } else if style == .heat {
+                    Rectangle().fill(LinearGradient(colors: [.blue, .purple, .pink, .orange], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: max(0, geometry.size.width * item.progress(at: date)))
+                } else {
+                    Rectangle().fill(color).frame(width: max(0, geometry.size.width * item.progress(at: date)))
+                }
+            }
+        }.frame(height: style == .tubes ? 3 : 2)
+    }
+
+    private func progressColor(_ item: Upgrade) -> Color {
+        guard theme == .elixir else { return theme.color(for: item.category) }
+        let progress = item.progress(at: date)
+        return progress >= 0.8 ? Color(hex: 0x8ED879) : progress >= 0.5 ? Color(hex: 0xD2D458) : Color(hex: 0xF4BB59)
+    }
+
+    private var small: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            if items.isEmpty {
+                Label("升级已完成", systemImage: "checkmark.circle").font(.system(size: 11)).foregroundStyle(.green)
+                cooldownRows
+            } else {
+                ForEach(Array(items.prefix(2))) { pair in
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 3) {
+                            Text(pair.upgrade.name + " → \(pair.upgrade.targetLevel)").font(.system(size: 10.5, weight: .semibold)).lineLimit(1)
+                            Spacer(minLength: 0)
+                            percent(pair.upgrade, color: progressColor(pair.upgrade))
+                        }
+                        CountdownText(end: pair.upgrade.end, date: date, widget: !preview)
+                            .font(.system(size: 9.5, weight: .medium)).foregroundStyle(theme.accent)
+                        rowProgress(pair.upgrade, color: progressColor(pair.upgrade))
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            Text("工人空闲 \(accounts.reduce(0) { $0 + $1.workSlots(for: .builder, at: date).free }) / \(accounts.reduce(0) { $0 + $1.workSlots(for: .builder, at: date).total })")
+                .font(.system(size: 8)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+        }.frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var empty: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Spacer(minLength: 0)
+            Image(systemName: "square.and.arrow.down").foregroundStyle(theme.accent)
+            Text("先导入你的村庄").font(.system(size: 12, weight: .semibold))
+            Text("点击卡片打开应用").font(.system(size: 9)).foregroundStyle(.white.opacity(0.5))
+            Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder private var cooldownRows: some View {
+        if !cooldowns.isEmpty {
+            if family == .systemSmall {
+                VStack(spacing: 2) {
+                    ForEach(cooldowns) { cooldown in
+                        HStack(spacing: 4) {
+                            Image(systemName: cooldown.kind.symbol).frame(width: 10)
+                            Text(cooldown.kind.title).lineLimit(1)
+                            Spacer(minLength: 1)
+                            CountdownText(end: cooldown.effectiveReadyAt, finishedText: "已就绪", date: date, widget: !preview, showsDays: false)
+                        }.font(.system(size: 8, weight: .medium))
+                            .foregroundStyle(cooldown.effectiveReadyAt > date ? theme.accent : Color.green)
+                    }
+                }
+            } else {
+                HStack(spacing: 5) {
+                    ForEach(cooldowns) { cooldown in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 3) {
+                                Image(systemName: cooldown.kind.symbol).font(.system(size: 8))
+                                Text(cooldown.availableAt > date ? cooldown.kind.title + " · 升级中" : cooldown.kind.title)
+                                    .font(.system(size: 8.5, weight: .semibold)).lineLimit(1)
+                            }
+                            CountdownText(end: cooldown.effectiveReadyAt, finishedText: "已就绪", date: date, widget: !preview, showsDays: false)
+                                .font(.system(size: 8, weight: .medium))
+                        }
+                        .foregroundStyle(cooldown.effectiveReadyAt > date ? theme.accent : Color.green)
+                        .padding(.horizontal, 5.5).padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 6))
+                    }
+                }.frame(height: 30)
+            }
+        }
+    }
+
+    @ViewBuilder private var warRow: some View {
+        if let war {
+            HStack(spacing: 4) {
+                Image(systemName: "shield.lefthalf.filled")
+                Text("\(war.title) · ★ \(war.oursStars)–\(war.theirsStars)").lineLimit(1)
+                Spacer(minLength: 0)
+                CountdownText(end: war.end, date: date, widget: !preview)
+            }.font(.system(size: 8, weight: .medium)).foregroundStyle(theme.accent).frame(height: 14)
+        }
+    }
+
+    private func cooldownTitle(_ cooldown: Cooldown) -> String {
+        if cooldown.availableAt > date { return cooldown.kind.title + " · 升级中" }
+        let category: UpgradeCategory = cooldown.kind == .assistant ? .lab : .builder
+        if cooldown.kind != .clockTower, let assigned = singleAccount?.active(at: date).first(where: { $0.category == category && $0.helperEnd.map { $0 > date } == true }) {
+            return cooldown.kind.title + " · " + assigned.name
+        }
+        return cooldown.kind.title
+    }
+}
+
+enum PreviewData {
+    static func database(now: Date = Date()) -> Database {
+        var account = Account(tag: "#DEMO0001", name: "示例村庄 · TH19", townHall: 19, huts: 6,
+                              lastExport: now.addingTimeInterval(-2340), updated: now, upgrades: [])
+        let definitions: [(Int, Int, UpgradeCategory, Double)] = [
+            (1000106, 2, .builder, 131152), (1000108, 0, .builder, 362295),
+            (1000107, 0, .builder, 398008), (1000027, 11, .builder, 495431),
+            (1000108, 0, .builder, 505077), (1000107, 0, .builder, 608871),
+            (4000053, 8, .lab, 185029), (73000009, 11, .pets, 1551),
+            (28000005, 31, .bb, 140529), (1000046, 8, .bb, 195000),
+            (4000031, 18, .starlab, 200000), (1000018, 20, .builder, 715000)
+        ]
+        let progress = [0.62, 0.63, 0.60, 0.30, 0.45, 0.39, 0.81, 0.99, 0.69, 0.40, 0.25, 0.55]
+        account.upgrades = definitions.enumerated().map { index, row in
+            Upgrade(id: "preview\(index)", dataID: row.0, level: row.1, targetLevel: row.1 + 1,
+                    source: "preview", category: row.2, rawSeconds: row.3,
+                    end: now.addingTimeInterval(row.3), duration: row.3 / (1 - progress[index]), durationEstimated: false)
+        }
+        account.boosts = [Boost(kind: .researchPotion, start: now.addingTimeInterval(-1200), end: now.addingTimeInterval(15720)),
+                          Boost(kind: .petPotion, start: now.addingTimeInterval(-600), end: now.addingTimeInterval(12120))]
+        account.clockTower = ClockTower(level: 8, cooldownEnd: now.addingTimeInterval(3600))
+        account.helpers = ["apprentice": Helper(level: 8), "assistant": Helper(level: 4, cooldownEnd: now.addingTimeInterval(46200))]
+        var database = Database()
+        database.accounts[account.tag] = account
+        database.settings.widgetAccountTag = account.tag
+        return database
+    }
+}
