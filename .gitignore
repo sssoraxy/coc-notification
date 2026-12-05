@@ -1,5 +1,6 @@
 build/
 dist/
+downloads/
 VillageTracker/.build/
 **/.swiftpm/
 __pycache__/
@@ -8,7 +9,6 @@ __pycache__/
 xcuserdata/
 .DS_Store
 *.ipa
-!/downloads/VillageTracker-1.3.3-SideStore.ipa
 *.xcarchive/
 *.xcresult/
 *.dSYM/

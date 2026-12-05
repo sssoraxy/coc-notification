@@ -58,6 +58,6 @@ swift test --package-path VillageTracker --scratch-path build/CoreTests --jobs 2
 | `VillageTracker/Tests`、`VillageTracker/UITests` | 核心测试与界面测试 |
 | `VillageTracker/Scripts` | 工程生成、构建、打包和预览工具 |
 | `docs/images` | 使用虚构数据生成的布局预览 |
-| `downloads` | 已检查的待重签安装包和 SHA-256 校验值 |
+| [GitHub Releases](https://github.com/sssoraxy/coc-notification/releases) | 已检查的待重签安装包和 SHA-256 校验文件 |
 
-本机 `build/`、`dist/`、私钥、描述文件及诊断记录已加入忽略规则。公开安装包仅允许当前指定的 SideStore 文件，其余 IPA 默认忽略。
+本机 `build/`、`dist/`、私钥、描述文件及诊断记录已加入忽略规则。安装包和校验文件通过 GitHub Releases 发布，IPA 文件不提交到源码目录。

@@ -6,7 +6,7 @@
 
 **当前版本：1.3.3（build 10） · 支持 iOS / iPadOS 17 及以上**
 
-[下载 SideStore 安装包](https://github.com/sssoraxy/coc-notification/raw/refs/heads/main/downloads/VillageTracker-1.3.3-SideStore.ipa) · [校验文件](downloads/SHA256SUMS.txt) · [反馈问题](https://github.com/sssoraxy/coc-notification/issues)
+[下载 SideStore 安装包](https://github.com/sssoraxy/coc-notification/releases/download/v1.3.3/VillageTracker-1.3.3-SideStore.ipa) · [校验文件](https://github.com/sssoraxy/coc-notification/releases/download/v1.3.3/SHA256SUMS.txt) · [全部版本](https://github.com/sssoraxy/coc-notification/releases) · [反馈问题](https://github.com/sssoraxy/coc-notification/issues)
 
 ## 可以做什么
 
@@ -21,7 +21,7 @@
 
 ### 使用 SideStore 自签
 
-1. 下载上方的 `VillageTracker-1.3.3-SideStore.ipa`，保存到 iPhone 的「文件」中。
+1. 从 [Releases](https://github.com/sssoraxy/coc-notification/releases) 下载 `VillageTracker-1.3.3-SideStore.ipa`，保存到 iPhone 的「文件」中。
 2. 打开已配置好的 SideStore，使用添加应用的入口选择 IPA，并按 SideStore 的要求完成签名安装。
 3. 如果询问是否保留应用扩展，选择保留，桌面小组件需要该扩展。
 4. 第一次打开应用时，允许通知；在「设置」中点击「5 秒后发送测试通知」，随后返回桌面或锁屏检查。
