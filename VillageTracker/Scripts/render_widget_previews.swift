@@ -25,7 +25,7 @@ struct WidgetPreviewRenderer {
             let panel = WidgetPanel(database: database, accountTag: database.settings.widgetAccountTag, date: date,
                                     family: family, theme: .elixir, style: style, preview: true)
                 .frame(width: width, height: height)
-                .background(AppTheme.elixir.gradient, in: RoundedRectangle(cornerRadius: 24))
+                .background { ThemeBackground(theme: .elixir) }
                 .clipShape(RoundedRectangle(cornerRadius: 24))
                 .environment(\.colorScheme, .dark)
             let renderer = ImageRenderer(content: panel)
@@ -57,7 +57,7 @@ struct WidgetPreviewRenderer {
         let boostPanel = WidgetPanel(database: boostedDB, accountTag: boostedDB.settings.widgetAccountTag, date: date,
                                      family: .systemLarge, theme: .elixir, style: .bars, preview: true)
             .frame(width: 338, height: 354)
-            .background(AppTheme.elixir.gradient, in: RoundedRectangle(cornerRadius: 24))
+            .background { ThemeBackground(theme: .elixir) }
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .environment(\.colorScheme, .dark)
         let boostRenderer = ImageRenderer(content: boostPanel)
@@ -67,5 +67,48 @@ struct WidgetPreviewRenderer {
             try data.write(to: output.appendingPathComponent("widget-large-boosts.png"))
             print("large-boosts: 338 × 354")
         }
+
+        for theme in AppTheme.allCases {
+            let panel = WidgetPanel(database: database, accountTag: database.settings.widgetAccountTag, date: date,
+                                    family: .systemLarge, theme: theme, style: .bars, preview: true)
+                .frame(width: 344, height: 360)
+                .background { ThemeBackground(theme: theme) }
+                .clipShape(RoundedRectangle(cornerRadius: 24))
+                .environment(\.colorScheme, .dark)
+            try save(panel, to: output.appendingPathComponent("theme-\(theme.rawValue).png"))
+        }
+        let gallery = VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("COC小助手 · 六种主题").font(.system(size: 24, weight: .bold))
+                Text("相同村庄数据 · 原生卡片真实渲染").font(.system(size: 13)).foregroundStyle(.secondary)
+            }
+            ForEach(0..<3, id: \.self) { rowIndex in
+                HStack(alignment: .top, spacing: 20) {
+                    ForEach(Array(AppTheme.allCases[(rowIndex * 2)..<(rowIndex * 2 + 2)])) { theme in
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(theme.title).font(.system(size: 17, weight: .semibold))
+                            Text(theme.detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2).frame(height: 28, alignment: .topLeading)
+                            WidgetPanel(database: database, accountTag: database.settings.widgetAccountTag, date: date,
+                                        family: .systemLarge, theme: theme, style: .bars, preview: true)
+                                .frame(width: 344, height: 360)
+                                .background { ThemeBackground(theme: theme) }
+                                .clipShape(RoundedRectangle(cornerRadius: 23))
+                        }.frame(width: 344)
+                    }
+                }
+            }
+        }.padding(24).background(Color(hex: 0xF0F1F4)).foregroundStyle(Color(hex: 0x14181F))
+            .environment(\.colorScheme, .light)
+        try save(gallery, to: output.appendingPathComponent("theme-gallery.png"))
+    }
+
+    @MainActor private static func save<Content: View>(_ view: Content, to url: URL) throws {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        guard let image = renderer.cgImage,
+              let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+            throw TrackerError.message("Unable to render \(url.lastPathComponent)")
+        }
+        try data.write(to: url)
     }
 }

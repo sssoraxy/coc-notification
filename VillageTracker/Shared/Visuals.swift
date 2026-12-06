@@ -11,8 +11,8 @@ extension AppTheme {
         case .elixir: return Color(hex: 0x131127)
         case .clash: return Color(hex: 0x382417)
         case .royal: return Color(hex: 0x1B1D22)
-        case .glass: return Color(hex: 0x373746)
-        case .mono: return .black
+        case .glass: return Color(hex: 0x2B4159)
+        case .mono: return Color(hex: 0xF5F5F1)
         case .graphite: return Color(hex: 0x12171F)
         }
     }
@@ -20,7 +20,8 @@ extension AppTheme {
         switch self {
         case .elixir: return Color(hex: 0xC1A0FF)
         case .clash, .royal: return Color(hex: 0xF4C665)
-        case .glass, .mono: return .white
+        case .glass: return Color(hex: 0xE9FBFF)
+        case .mono: return Color(hex: 0x24272B)
         case .graphite: return Color(hex: 0x82DCB0)
         }
     }
@@ -149,25 +150,20 @@ struct UpgradeRow: View {
 }
 
 extension View {
-    func trackerCard() -> some View {
-        modifier(TrackerCard())
+    func trackerCard(theme: AppTheme? = nil) -> some View {
+        modifier(TrackerCard(theme: theme))
     }
 }
 
 private struct TrackerCard: ViewModifier {
+    var theme: AppTheme?
     @Environment(\.colorScheme) private var colorScheme
     func body(content: Content) -> some View {
-        content.padding(12).background(colorScheme == .dark ? Color(hex: 0x1C1C1E) : .white, in: RoundedRectangle(cornerRadius: 16))
-    }
-}
-
-enum TrackerLink {
-    static func account(_ tag: String, upgrade: String? = nil) -> URL {
-        var components = URLComponents()
-        components.scheme = "rapsvillagetracker"
-        components.host = "account"
-        components.queryItems = [URLQueryItem(name: "tag", value: tag)]
-        if let upgrade { components.queryItems?.append(URLQueryItem(name: "upgrade", value: upgrade)) }
-        return components.url!
+        let base = colorScheme == .dark ? Color(hex: 0x1C1C1E) : Color.white
+        if let theme {
+            content.padding(12).background { ThemeSurface(theme: theme, appCard: true, appBackground: base) }
+        } else {
+            content.padding(12).background(base, in: RoundedRectangle(cornerRadius: 16))
+        }
     }
 }

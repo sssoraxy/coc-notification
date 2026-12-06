@@ -25,12 +25,13 @@ struct RootView: View {
 
 struct DashboardView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.colorScheme) private var colorScheme
     @State private var managing: Account?
     @State private var boosting: Account?
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(DashboardTimelineSchedule(accounts: model.visibleAccounts)) { context in
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
+                LazyVStack(alignment: .leading, spacing: 10) {
                     header
                     NotificationStatusCard(compact: true)
                     if model.database.accounts.isEmpty { welcome }
@@ -109,8 +110,9 @@ struct DashboardView: View {
     private func accountCard(_ account: Account, date: Date) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
+                ThemeEmblem(theme: model.theme, size: 25, adaptive: true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(account.name).font(.system(size: 16, weight: .bold))
+                    Text(account.name).font(.system(size: 16, weight: .bold, design: model.theme.fontDesign))
                     Text("\(account.tag) · \(account.lastExport.formatted(.relative(presentation: .numeric)))同步")
                         .font(.system(size: 9)).foregroundStyle(.secondary)
                 }
@@ -131,10 +133,11 @@ struct DashboardView: View {
             }
             let items = account.active(at: date)
             if !account.cooldowns.isEmpty {
-                CooldownCard(account: account, date: date)
+                CooldownCard(account: account, date: date, theme: model.theme)
             }
             if items.isEmpty {
-                Label("当前没有进行中的升级", systemImage: "checkmark.circle").font(.subheadline).foregroundStyle(.green).padding(.vertical, 10)
+                Label("当前没有进行中的升级", systemImage: "checkmark.circle").font(.subheadline)
+                    .foregroundStyle(model.theme.readyColor(in: colorScheme)).padding(.vertical, 10)
             } else {
                 ForEach(UpgradeCategory.allCases) { category in
                     let upgrades = items.filter { $0.category == category }
@@ -148,23 +151,23 @@ struct DashboardView: View {
                                     let slots = account.workSlots(for: category, at: date)
                                     Text("空闲 \(slots.availability)").fixedSize()
                                 } else { Text("\(upgrades.count) 项").fixedSize() }
-                            }.font(.system(size: 10, weight: .semibold)).foregroundStyle(AppPalette.color(for: category))
+                            }.font(.system(size: 10, weight: .semibold, design: model.theme.fontDesign)).foregroundStyle(AppPalette.color(for: category, theme: model.theme))
                             let boosts = account.activeBoosts(for: category, at: date)
                             if !boosts.isEmpty {
                                 BoostFlowLayout(spacing: 8) {
                                     ForEach(boosts) { boost in
                                         HStack(spacing: 3) {
                                             Text(boost.title)
-                                            CountdownText(end: boost.end, finishedText: "已结束", date: date, showsDays: false)
+                                            CountdownText(end: boost.end, finishedText: "已结束", date: date, showsDays: false, live: true)
                                         }.font(.system(size: 9, weight: .medium))
                                             .accessibilityElement(children: .combine)
                                             .accessibilityIdentifier("boostHeader-\(category.rawValue)-\(boost.id)")
                                     }
-                                }.foregroundStyle(AppPalette.color(for: category))
+                                }.foregroundStyle(AppPalette.color(for: category, theme: model.theme))
                             }
                             ForEach(upgrades) { item in
                                 Button { model.detail = UpgradeSelection(tag: account.tag, upgradeID: item.id) } label: {
-                                    DashboardUpgradeRow(item: item, date: date, style: model.database.settings.progress)
+                                    DashboardUpgradeRow(item: item, date: date, style: model.database.settings.progress, theme: model.theme)
                                 }.buttonStyle(.plain).accessibilityIdentifier("upgrade-\(item.id)")
                             }
                         }
@@ -187,12 +190,19 @@ struct DashboardView: View {
                 DisclosureGroup("已完成 \(completed.count) 项") {
                     ForEach(completed) { item in
                         Button { model.detail = UpgradeSelection(tag: account.tag, upgradeID: item.id) } label: {
-                            UpgradeRow(item: item, date: date, theme: model.theme, style: .bars, compact: true, tint: AppPalette.color(for: item.category)).padding(.vertical, 3)
+                            UpgradeRow(item: item, date: date, theme: model.theme, style: .bars, compact: true, tint: AppPalette.color(for: item.category, theme: model.theme)).padding(.vertical, 3)
                         }.buttonStyle(.plain)
                     }
                 }.font(.caption).foregroundStyle(.secondary)
             }
-        }.trackerCard()
+        }.trackerCard(theme: model.theme)
+    }
+}
+
+private struct DashboardTimelineSchedule: TimelineSchedule {
+    let accounts: [Account]
+    func entries(from startDate: Date, mode: Mode) -> DashboardRefreshDates {
+        DashboardRefreshDates(accounts: accounts, from: startDate)
     }
 }
 
@@ -231,12 +241,13 @@ struct NotificationStatusCard: View {
     var compact = false
     var body: some View {
         let report = model.notifications
+        let quietHoursActive = model.database.settings.notificationQuietHours.contains(Date())
         if compact {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 7) {
-                    Image(systemName: report.allowed ? "bell.badge.fill" : "bell.slash.fill")
+                    Image(systemName: report.allowed ? (quietHoursActive ? "moon.zzz.fill" : "bell.badge.fill") : "bell.slash.fill")
                         .foregroundStyle(report.allowed ? Color.green : Color.orange)
-                    Text(model.database.settings.notificationsEnabled ? (report.allowed ? "完成提醒 · \(report.scheduled) 条已安排" : "系统通知未开启") : "完成提醒已暂停")
+                    Text(model.database.settings.notificationsEnabled ? (report.allowed ? (quietHoursActive ? "免打扰中 · \(report.scheduled) 条后续提醒" : "完成提醒 · \(report.scheduled) 条已安排") : "系统通知未开启") : "完成提醒已暂停")
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     if !report.allowed {
@@ -260,10 +271,10 @@ struct NotificationStatusCard: View {
         } else {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: report.allowed ? "bell.badge.fill" : "bell.slash.fill")
+                Image(systemName: report.allowed ? (quietHoursActive ? "moon.zzz.fill" : "bell.badge.fill") : "bell.slash.fill")
                     .font(.title3).foregroundStyle(report.allowed ? Color(hex: 0x8ADDB2) : .orange)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(model.database.settings.notificationsEnabled ? report.title : "升级提醒已暂停").font(.system(size: 14, weight: .semibold))
+                    Text(model.database.settings.notificationsEnabled ? (report.allowed && quietHoursActive ? "免打扰中" : report.title) : "升级提醒已暂停").font(.system(size: 14, weight: .semibold))
                     if report.allowed, model.database.settings.notificationsEnabled {
                         Text("已安排 \(report.scheduled) 条提醒" + (report.nextDate.map { " · 下一条 " + $0.formatted(.dateTime.month().day().hour().minute()) } ?? ""))
                             .font(.caption).foregroundStyle(.secondary)
@@ -280,6 +291,10 @@ struct NotificationStatusCard: View {
                 Button("在系统设置检查横幅与声音") { openURL(URL(string: UIApplication.openNotificationSettingsURLString)!) }.font(.caption)
             }
             if let error = report.error { Text(error).font(.caption).foregroundStyle(.orange) }
+            if model.database.settings.notificationQuietHours.isEnabled {
+                Text("每天 \(model.database.settings.notificationQuietHours.timeRangeText) 免打扰，期间到期的提醒不补发。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             HStack(spacing: 16) {
                 Button("5 秒测试通知") { Task { await model.testNotification() } }
                 Button("测试冷却提醒") { Task { await model.testNotification(cooldown: true) } }
@@ -345,33 +360,37 @@ struct UpgradeDetailView: View {
         if item.end <= Date() { return "已到完成时间" }
         if !model.notifications.allowed { return "尚未授权" }
         if !model.database.settings.notificationsEnabled { return "已暂停" }
+        if model.database.settings.notificationQuietHours.contains(item.end) { return "完成时间在免打扰时段，不发送通知" }
         let scheduled = NotificationPlan.next(database: model.database, now: Date()).contains { $0.accountTag == selection.tag && abs($0.date.timeIntervalSince(item.end)) < 1 }
         return scheduled && model.notifications.error == nil ? "已安排系统提醒" : "等待排程，请检查通知状态"
     }
 }
 
 struct CooldownCard: View {
+    @Environment(\.colorScheme) private var colorScheme
     let account: Account
     let date: Date
+    var theme = AppTheme.elixir
     var body: some View {
         HStack(spacing: 6) {
             ForEach(account.cooldowns) { cooldown in
                 VStack(spacing: 3) {
                     Label(cooldown.kind.title, systemImage: cooldown.kind.symbol).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
                     if cooldown.effectiveReadyAt <= date {
-                        Text("已就绪").font(.system(size: 11, weight: .semibold)).foregroundStyle(.green).frame(height: 25)
+                        Text("已就绪").font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(theme.readyColor(in: colorScheme)).frame(height: 16)
                     } else {
-                        let parts = DisplayTime.remaining(until: cooldown.effectiveReadyAt, now: date).split(separator: " ")
-                        VStack(spacing: 1) {
-                            Text(parts.prefix(2).joined(separator: " "))
-                            Text(parts.suffix(2).joined(separator: " "))
-                        }.font(.system(size: 10, weight: .medium, design: .rounded)).monospacedDigit()
-                            .foregroundStyle(AppPalette.accent).frame(height: 25)
+                        CountdownText(end: cooldown.effectiveReadyAt, finishedText: "已就绪", date: date, showsDays: false, live: true)
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .foregroundStyle(AppPalette.color(for: .other, theme: theme)).frame(height: 16)
                     }
                 }.frame(maxWidth: .infinity).padding(.vertical, 6)
-                    .background(AppPalette.background, in: RoundedRectangle(cornerRadius: 9))
+                    .background {
+                        ThemeSurface(theme: theme, appCard: true, appBackground: AppPalette.background)
+                    }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(cooldown.kind.title)，\(DisplayTime.remaining(until: cooldown.effectiveReadyAt, now: date, finishedText: "已就绪"))")
+                    .accessibilityLabel("\(cooldown.kind.title)，\(DisplayTime.remaining(until: cooldown.effectiveReadyAt, now: date, finishedText: "已就绪", showsDays: false))")
+                    .accessibilityIdentifier("cooldown-\(cooldown.kind.rawValue)")
             }
         }
     }
@@ -381,21 +400,26 @@ struct DashboardUpgradeRow: View {
     let item: Upgrade
     let date: Date
     let style: ProgressStyle
-    private var color: Color { AppPalette.color(for: item.category) }
+    var theme = AppTheme.elixir
+    private var color: Color { AppPalette.color(for: item.category, theme: theme) }
     var body: some View {
         HStack(spacing: 8) {
             UpgradeIcon(item: item, color: color, size: 28)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
-                    Text(item.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Text(item.name).font(.system(size: 13, weight: .semibold, design: theme.fontDesign)).lineLimit(1)
                     Text(item.supercharge ? "充能" : "→ \(item.targetLevel)").font(.system(size: 11)).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                     Text((item.durationEstimated ? "≈" : "") + "\(Int(item.progress(at: date) * 100))%")
                         .font(.system(size: 9, weight: .semibold)).monospacedDigit().foregroundStyle(color)
                         .padding(.horizontal, 5).padding(.vertical, 1).background(color.opacity(0.10), in: Capsule())
                 }
-                CountdownText(end: item.end, date: date).font(.system(size: 11, weight: .medium)).foregroundStyle(color)
-                ProgressMark(item: item, date: date, color: color, style: style == .rings ? .bars : style, compact: true).frame(height: 3)
+                CountdownText(end: item.end, date: date, live: true).font(.system(size: 11, weight: .medium)).foregroundStyle(color)
+                if style == .bars {
+                    ThemeProgressBar(theme: theme, progress: item.progress(at: date), color: color).frame(height: 3)
+                } else {
+                    ProgressMark(item: item, date: date, color: color, style: style == .rings ? .bars : style, compact: true).frame(height: 3)
+                }
             }
         }.padding(.vertical, 3).foregroundStyle(.primary)
             .accessibilityElement(children: .combine)

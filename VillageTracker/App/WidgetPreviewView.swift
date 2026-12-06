@@ -11,6 +11,7 @@ struct WidgetPreviewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Picker("主题", selection: $theme) { ForEach(AppTheme.allCases) { Text($0.title).tag($0) } }.pickerStyle(.menu)
+                Text(theme.detail).font(.subheadline).foregroundStyle(.secondary)
                 Picker("样式", selection: $style) { ForEach(ProgressStyle.allCases) { Text($0.title).tag($0) } }.pickerStyle(.menu)
                 Picker("账号", selection: $accountTag) {
                     Text("全部村庄").tag(String?.none)
@@ -31,6 +32,7 @@ struct WidgetPreviewView: View {
     }
     private func panel(_ family: WidgetFamily, width: CGFloat, height: CGFloat) -> some View {
         WidgetPanel(database: database, accountTag: accountTag, date: Date(), family: family, theme: theme, style: style, preview: true)
-            .frame(maxWidth: width).frame(height: height).background(theme.gradient, in: RoundedRectangle(cornerRadius: 24))
+            .frame(maxWidth: width).frame(height: height).background { ThemeBackground(theme: theme) }
+            .clipShape(RoundedRectangle(cornerRadius: 24))
     }
 }

@@ -43,7 +43,7 @@ enum SharedStore {
     }
     static func loadShared() throws -> Database {
         guard let location = sharedLocation else {
-            throw TrackerError.message("小组件共享未授权。请在应用「设置 → 小组件共享检查」查看签名状态，确认 LCSign 为主应用和扩展保留同一 App Group。")
+            throw TrackerError.message("小组件暂时无法读取共享数据。请在应用「设置 → 小组件共享检查」查看连接状态。")
         }
         return try read(location.url.appendingPathComponent("database.json"))
     }
@@ -93,14 +93,6 @@ enum SharedStore {
     static func lastWidgetQuery() -> WidgetRead? {
         guard let shared = sharedLocation, let data = try? Data(contentsOf: shared.url.appendingPathComponent("widget-query.json")) else { return nil }
         return try? JSONDecoder().decode(WidgetRead.self, from: data)
-    }
-    static func signingEntitlementsFile() throws -> URL {
-        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        try FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
-        let file = documents.appendingPathComponent("LCSign-AppGroups.plist")
-        let entitlements = ["com.apple.security.application-groups": [configuredGroupID]]
-        try PropertyListSerialization.data(fromPropertyList: entitlements, format: .xml, options: 0).write(to: file, options: .atomic)
-        return file
     }
     static func update<T>(_ operation: (inout Database) throws -> T) throws -> T {
         let directory = try directory()

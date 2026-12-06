@@ -32,6 +32,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         return true
     }
+    func applicationSignificantTimeChange(_ application: UIApplication) {
+        Task { @MainActor in
+            AppModel.shared.notifications = await NotificationService.shared.synchronize()
+        }
+    }
     static func scheduleBackgroundRefresh() {
         let request = BGAppRefreshTaskRequest(identifier: refreshID)
         request.earliestBeginDate = Date().addingTimeInterval(15 * 60)

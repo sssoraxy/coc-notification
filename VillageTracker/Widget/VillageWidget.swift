@@ -15,6 +15,7 @@ enum VillageTimeline {
     static func load(identifier: String?, theme: String? = nil, style: String? = nil, kind: String, stage: String) -> VillageEntry {
         do {
             let database = try SharedStore.loadShared()
+            AssetCache.reset()
             SharedStore.recordWidgetRead(accounts: database.accounts.count, kind: kind, stage: stage)
             return VillageEntry(date: Date(), database: database, accountTag: WidgetAccountSelection.tag(for: identifier, in: database),
                                 theme: theme.flatMap(AppTheme.init(rawValue:)) ?? database.settings.theme,
@@ -92,10 +93,8 @@ struct VillageWidgetView: View {
         }
         .contentTransition(.identity)
         .transaction { $0.animation = nil }
-        .containerBackground(for: .widget) { entry.theme.gradient }
-        .widgetURL(entry.error != nil ? URL(string: "rapsvillagetracker://sharing") :
-                    entry.database.accounts.isEmpty ? URL(string: "rapsvillagetracker://import") :
-                    TrackerLink.account(entry.accountTag ?? entry.database.orderedAccounts.first?.tag ?? ""))
+        .containerBackground(for: .widget) { ThemeBackground(theme: entry.theme) }
+        .widgetURL(TrackerLink.widgetSync)
     }
 }
 

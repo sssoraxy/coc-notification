@@ -5,6 +5,182 @@ import UIKit
 final class VillageTrackerUITests: XCTestCase {
     private let app = XCUIApplication()
 
+    func testThemePreviewCardSelectsAtItsCenterAndPersists() {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "--ui-preview", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+        XCTAssertTrue(app.buttons["importVillageButton"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["设置"].tap()
+        let themes = app.staticTexts["主题与卡片风格"]
+        reveal(themes)
+        themes.tap()
+        for theme in ["elixir", "clash", "royal", "glass", "mono", "graphite"] {
+            let choice = app.buttons["themeChoice-\(theme)"]
+            revealPreview(choice)
+            XCTAssertTrue(choice.isHittable)
+            // The lower part is the actual widget preview, below the title.
+            choice.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).tap()
+            XCTAssertTrue(waitFor(NSPredicate(format: "value == %@", "已选择"), element: choice))
+        }
+        screenshot("15-点击预览卡片选择主题")
+        app.terminate()
+        app.launchArguments.insert("--keep-preview-data", at: 2)
+        app.launch()
+        XCTAssertTrue(app.buttons["importVillageButton"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["设置"].tap()
+        reveal(themes)
+        themes.tap()
+        let graphite = app.buttons["themeChoice-graphite"]
+        reveal(graphite)
+        XCTAssertEqual(graphite.value as? String, "已选择")
+    }
+
+    func testDashboardScrollRemainsInteractive() {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "--ui-preview", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launchEnvironment["VILLAGE_PREVIEW_THEME"] = "graphite"
+        app.launch()
+        XCTAssertTrue(app.buttons["importVillageButton"].waitForExistence(timeout: 20))
+        let options = XCTMeasureOptions()
+        options.iterationCount = 3
+        measure(metrics: [XCTOSSignpostMetric.scrollingAndDecelerationMetric], options: options) {
+            app.swipeUp()
+            app.swipeDown()
+        }
+        XCTAssertTrue(app.buttons["importVillageButton"].isHittable)
+        let upgrade = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "upgrade-")).firstMatch
+        XCTAssertTrue(upgrade.isHittable)
+        upgrade.tap()
+        XCTAssertTrue(app.buttons["关闭详情"].waitForExistence(timeout: 5))
+        screenshot("16-滚动后仍可打开升级详情")
+    }
+
+    func testWidgetURLImportsClipboardAndNeverOpensAnUpgrade() throws {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "--reset-test-villages", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launchEnvironment["VILLAGE_UI_TEST_CLIPBOARD"] = try export(age: 3 * 86400)
+        app.launch()
+        XCTAssertTrue(app.buttons["importVillageButton"].waitForExistence(timeout: 20))
+        dismissSystemAlert()
+        let syncURL = try XCTUnwrap(URL(string: "rapsvillagetracker://sync"))
+        XCUIDevice.shared.system.open(syncURL)
+        dismissSystemAlert()
+        XCTAssertTrue(app.buttons["syncVillage-#UITEST0001"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["关闭详情"].exists)
+
+        relaunchWithClipboard(try export(age: 0))
+        XCTAssertTrue(app.buttons["syncVillage-#UITEST0001"].waitForExistence(timeout: 20))
+        let oldURL = try XCTUnwrap(URL(string: "rapsvillagetracker://account?tag=%23UITEST0001&upgrade=1000106_3_buildings_1"))
+        XCUIDevice.shared.system.open(oldURL)
+        dismissSystemAlert()
+        let toast = app.descendants(matching: .any).matching(identifier: "statusToast").firstMatch
+        XCTAssertTrue(toast.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["关闭详情"].exists)
+        waitForToastToDisappear()
+
+        relaunchWithClipboard(try export(age: 0, tag: "#OTHER01"))
+        XCUIDevice.shared.system.open(syncURL)
+        dismissSystemAlert()
+        XCTAssertTrue(app.buttons["syncVillage-#OTHER01"].waitForExistence(timeout: 20))
+        waitForToastToDisappear()
+        app.buttons["全部"].tap()
+        XCTAssertTrue(app.buttons["syncVillage-#UITEST0001"].exists)
+        XCTAssertTrue(app.buttons["syncVillage-#OTHER01"].exists)
+
+        for text in ["not village json", ""] {
+            relaunchWithClipboard(text)
+            XCUIDevice.shared.system.open(syncURL)
+            dismissSystemAlert()
+            XCTAssertTrue(toast.waitForExistence(timeout: 10))
+            XCTAssertFalse(app.buttons["关闭详情"].exists)
+            XCTAssertFalse(app.navigationBars["添加村庄"].exists)
+            XCTAssertTrue(app.buttons["syncVillage-#OTHER01"].exists)
+            waitForToastToDisappear()
+        }
+
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey: "VILLAGE_UI_TEST_CLIPBOARD")
+        UIPasteboard.general.string = try export(age: 0, tag: "#COLDSTART")
+        app.open(syncURL)
+        dismissSystemAlert()
+        XCTAssertTrue(app.buttons["syncVillage-#COLDSTART"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["关闭详情"].exists)
+        screenshot("17-点击小组件读取剪贴板")
+    }
+
+    private func revealPreview(_ choice: XCUIElement) {
+        for _ in 0..<14 {
+            let exists = choice.exists
+            let previewY = exists ? choice.frame.minY + choice.frame.height * 0.72 : .infinity
+            if exists, choice.isHittable, previewY > 150, previewY < app.frame.maxY - 80 { return }
+            let downward = previewY < 150
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: downward ? 0.35 : 0.65))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: downward ? 0.60 : 0.40))
+            from.press(forDuration: 0.1, thenDragTo: to)
+        }
+    }
+
+    func testQuietHoursCooldownAndSettingsPreviews() throws {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "--ui-preview", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launchEnvironment["VILLAGE_PREVIEW_THEME"] = "elixir"
+        app.launch()
+        XCTAssertTrue(app.buttons["importVillageButton"].waitForExistence(timeout: 20))
+        for kind in ["clockTower", "apprentice", "assistant"] {
+            let cooldown = app.descendants(matching: .any).matching(identifier: "cooldown-\(kind)").firstMatch
+            XCTAssertTrue(cooldown.exists)
+            XCTAssertFalse(cooldown.label.contains("天"))
+            XCTAssertLessThan(cooldown.frame.height, 50)
+        }
+        screenshot("11-首页冷却单行预览")
+        app.tabBars.buttons["设置"].tap()
+        let quietToggle = app.switches["quietHoursEnabled"]
+        reveal(quietToggle)
+        XCTAssertEqual(quietToggle.value as? String, "1")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "quietHoursStart").firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "quietHoursEnd").firstMatch.exists)
+        screenshot("12-自定义免打扰预览")
+        quietToggle.switches.firstMatch.tap()
+        app.terminate()
+        app.launchArguments.insert("--keep-preview-data", at: 2)
+        app.launch()
+        XCTAssertTrue(app.buttons["importVillageButton"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["设置"].tap()
+        reveal(quietToggle)
+        XCTAssertEqual(quietToggle.value as? String, "0")
+        let sharing = app.cells.containing(.staticText, identifier: "小组件共享检查").firstMatch
+        reveal(sharing)
+        sharing.tap()
+        XCTAssertTrue(app.navigationBars["小组件共享检查"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["LCSign 重签检查"].exists)
+        screenshot("13-共享检查精简预览")
+        app.navigationBars.buttons.firstMatch.tap()
+        let about = app.staticTexts["关于"]
+        reveal(about)
+        XCTAssertFalse(app.staticTexts["游戏更新后怎么办"].exists)
+        screenshot("14-关于页面精简预览")
+    }
+
+    func testAllThemeAppPreviews() {
+        continueAfterFailure = false
+        for theme in ["elixir", "clash", "royal", "glass", "mono", "graphite"] {
+            app.launchArguments = ["--ui-testing", "--ui-preview", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+            app.launchEnvironment["VILLAGE_PREVIEW_THEME"] = theme
+            app.launch()
+            XCTAssertTrue(app.buttons["importVillageButton"].waitForExistence(timeout: 20))
+            screenshot("theme-app-\(theme)")
+            app.terminate()
+        }
+    }
+
+    private func reveal(_ element: XCUIElement) {
+        for _ in 0..<8 {
+            if element.isHittable { return }
+            app.swipeUp()
+        }
+        XCTAssertTrue(element.isHittable)
+    }
+
     func testBoostHeadersAndExtraWorkSlots() throws {
         continueAfterFailure = false
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(export(age: 0, tag: "#BOOSTTEST").utf8)) as? [String: Any])

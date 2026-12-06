@@ -4,6 +4,7 @@
 The ad-hoc signature does not provision the app for an iPhone. Both bundles still
 need a valid installation signature and profiles authorizing the same App Group.
 """
+import argparse
 import hashlib
 import plistlib
 import shutil
@@ -17,6 +18,9 @@ root = Path(__file__).resolve().parents[2]
 source_app = root / "build/Device/Build/Products/Release-iphoneos/VillageTracker.app"
 extension_path = Path("PlugIns/VillageTrackerWidget.appex")
 codesign = "/usr/bin/codesign"
+parser = argparse.ArgumentParser(description="Package a device app for re-signing.")
+parser.add_argument("--sidestore", action="store_true", help="Use an ASCII display name for Apple ID signing.")
+arguments = parser.parse_args()
 
 
 def bundle_info(bundle):
@@ -48,13 +52,20 @@ if not widget_info["CFBundleIdentifier"].startswith(app_info["CFBundleIdentifier
     raise SystemExit("Widget bundle identifier must be nested under the app identifier")
 
 version = app_info["CFBundleShortVersionString"]
-destination = root / "dist" / f"VillageTracker-{version}-resign.ipa"
+variant = "SideStore" if arguments.sidestore else "resign"
+destination = root / "dist" / f"VillageTracker-{version}-{variant}.ipa"
 destination.parent.mkdir(exist_ok=True)
 
 with tempfile.TemporaryDirectory(prefix="ipa-stage-", dir=root / "build") as temporary:
     stage = Path(temporary)
     app = stage / "Payload/VillageTracker.app"
     shutil.copytree(source_app, app)
+    if arguments.sidestore:
+        for bundle in (app, app / extension_path):
+            info_file = bundle / "Info.plist"
+            info = plistlib.loads(info_file.read_bytes())
+            info["CFBundleDisplayName"] = "VillageTracker"
+            info_file.write_bytes(plistlib.dumps(info))
     entitlements_file = stage / "AppGroups.plist"
     entitlements = {"com.apple.security.application-groups": [app_info["AppGroupIdentifier"]]}
     entitlements_file.write_bytes(plistlib.dumps(entitlements))

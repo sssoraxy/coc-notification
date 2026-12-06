@@ -87,6 +87,22 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(sections.first?.items.count, 5)
         XCTAssertTrue(WidgetListPlan.sections(accounts: [], at: now, availableHeight: 500).isEmpty)
     }
+    func testThemeRowsAndGridColumnsFitTheirMeasuredBudget() {
+        let account = account(categories: Array(repeating: .builder, count: 6) + [.lab, .pets, .bb, .starlab])
+        for columns in [1, 2] {
+            let rowHeight = columns == 2 ? 41.0 : 25.5
+            let sectionHeight = columns == 2 ? 13.5 : 16.0
+            for height in [70.0, 140, 230, 320] {
+                let sections = WidgetListPlan.sections(accounts: [account], at: now, availableHeight: height,
+                                                       rowHeight: rowHeight, sectionHeight: sectionHeight, columns: columns)
+                let used = sections.reduce(-4.0) { total, section in
+                    total + sectionHeight + ceil(Double(section.items.count) / Double(columns)) * rowHeight
+                }
+                XCTAssertLessThanOrEqual(used, height)
+                XCTAssertTrue(sections.allSatisfy { !$0.items.isEmpty })
+            }
+        }
+    }
 
     func testTimelineKeepsCompletionTransitionsBetweenProgressUpdates() {
         let database = database()

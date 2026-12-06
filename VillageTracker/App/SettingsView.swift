@@ -43,6 +43,23 @@ struct SettingsView: View {
             } header: { Text("系统通知") } footer: {
                 Text("提醒会预先交给 iOS 调度，应用关闭后也可送达。请在系统设置允许通知、声音和横幅；若启用专注模式或通知摘要，显示时间可能受系统设置影响。")
             }
+            Section {
+                Toggle("启用免打扰", isOn: quietHoursBinding(\.isEnabled))
+                    .accessibilityIdentifier("quietHoursEnabled")
+                if model.database.settings.notificationQuietHours.isEnabled {
+                    DatePicker("开始时间", selection: quietTimeBinding(start: true), displayedComponents: .hourAndMinute)
+                        .environment(\.locale, Locale(identifier: "zh_CN"))
+                        .accessibilityIdentifier("quietHoursStart")
+                    DatePicker("结束时间", selection: quietTimeBinding(start: false), displayedComponents: .hourAndMinute)
+                        .environment(\.locale, Locale(identifier: "zh_CN"))
+                        .accessibilityIdentifier("quietHoursEnd")
+                    Label("每天 " + model.database.settings.notificationQuietHours.timeRangeText, systemImage: "moon.zzz.fill")
+                        .font(.subheadline).foregroundStyle(AppPalette.accent)
+                        .accessibilityIdentifier("quietHoursSummary")
+                }
+            } header: { Text("免打扰时间段") } footer: {
+                Text("按设备当地时间每天生效，可跨午夜。期间不发送升级、冷却、战争、导入或测试通知；已到期提醒不补发，之后的提醒正常安排。开始与结束相同表示全天免打扰。")
+            }
             Section("桌面小组件") {
                 Picker("当前桌面账号", selection: Binding(get: { model.database.settings.widgetAccountTag }, set: { tag in
                     Task { await model.selectAccount(tag) }
@@ -52,9 +69,9 @@ struct SettingsView: View {
                 }
                 Text("「当前账号」卡片跟随首页选择。需要为不同卡片分别指定账号时，添加「自选账号」卡片。")
                     .font(.caption).foregroundStyle(.secondary)
-                Picker("默认主题", selection: setting(\.theme)) {
-                    ForEach(AppTheme.allCases) { Text($0.title).tag($0) }
-                }
+                NavigationLink { ThemeSelectionView() } label: {
+                    LabeledContent("主题与卡片风格", value: model.theme.title)
+                }.accessibilityIdentifier("themeSelection")
                 Picker("进度样式", selection: setting(\.progress)) {
                     ForEach(ProgressStyle.allCases) { Text($0.title).tag($0) }
                 }
@@ -93,7 +110,6 @@ struct SettingsView: View {
                 LabeledContent("COC小助手", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.0")
                 Text("根据提供的 Scriptable 脚本原生实现。非官方粉丝作品，未获 Supercell 认可。物品图片及游戏资料来自 ClashKing。")
                     .font(.caption).foregroundStyle(.secondary)
-                NavigationLink("游戏更新后怎么办") { GameUpdatesView() }
                 Link("Supercell 粉丝内容政策", destination: URL(string: "https://supercell.com/en/fan-content-policy/")!)
                 Link("ClashKing", destination: URL(string: "https://clashk.ing")!)
                 Link("工人小屋图标素材 · RainbowLauncher / CC0", destination: URL(string: "https://blendswap.com/blend/13406")!)
@@ -103,6 +119,28 @@ struct SettingsView: View {
     private func setting<T>(_ keyPath: WritableKeyPath<Settings, T>) -> Binding<T> {
         Binding(get: { model.database.settings[keyPath: keyPath] }, set: { value in
             Task { await model.mutate { $0.settings[keyPath: keyPath] = value } }
+        })
+    }
+    private func quietHoursBinding<Value>(_ keyPath: WritableKeyPath<QuietHours, Value>) -> Binding<Value> {
+        Binding(get: { model.database.settings.notificationQuietHours[keyPath: keyPath] }, set: { value in
+            Task { await model.mutate { database in
+                var quietHours = database.settings.notificationQuietHours
+                quietHours[keyPath: keyPath] = value
+                database.settings.quietHours = quietHours
+            } }
+        })
+    }
+    private func quietTimeBinding(start: Bool) -> Binding<Date> {
+        Binding(get: {
+            let quietHours = model.database.settings.notificationQuietHours
+            return quietHours.date(for: start ? quietHours.startMinute : quietHours.endMinute)
+        }, set: { value in
+            Task { await model.mutate { database in
+                var quietHours = database.settings.notificationQuietHours
+                if start { quietHours.startMinute = QuietHours.minute(from: value) }
+                else { quietHours.endMinute = QuietHours.minute(from: value) }
+                database.settings.quietHours = quietHours
+            } }
         })
     }
 }
@@ -320,6 +358,7 @@ struct GuideView: View {
             }
             Section("3 · 添加桌面卡片") {
                 Text("长按 iPhone 主屏幕空白处，添加小组件并搜索「COC小助手」。先添加「当前账号」卡片，回到应用首页切换账号即可同步桌面。支持小、中、大三种尺寸。")
+                Text("在游戏中复制数据导出后，点击小组件的任意位置，会打开应用并读取剪贴板中的 JSON，按数据里的村庄标签导入或更新。小组件不再打开单项升级详情；若系统询问，请允许粘贴。")
                 Text("需要为各张卡片分别指定账号时，添加「自选账号」卡片，长按编辑「村庄账号」。可选择具体村庄、跟随应用或全部村庄。账号列表异常时，打开「小组件共享检查」查看主应用与扩展的状态。")
             }
             Section("4 · 关闭游戏后自动导入") {
@@ -329,8 +368,9 @@ struct GuideView: View {
             Section("通知与时间") {
                 Text("升级完成提醒是 iOS 本地通知，不需要后台持续运行或网络。开启专注模式、通知摘要或关闭声音时，提醒的显示与声音服从系统设置。")
                 Text("账号很多、超过通知队列容量时，会优先安排最近 60 条；打开应用、快捷指令导入和系统允许的后台刷新会补排后续提醒。后台刷新不保证准时执行。")
-                Text("应用使用天、小时、分、秒显示倒计时。iOS 18 及以上的桌面倒计时使用系统动态时间文本；iOS 17 的更新频率受小组件调度限制。使用宝石、书、锤、时光钟楼或其他未记录加速后，请重新导出同步。")
+                Text("升级倒计时显示天、小时、分、秒；冷却仅显示累计小时、分、秒。iOS 18 及以上的桌面倒计时使用系统动态时间文本；iOS 17 的更新频率受小组件调度限制。使用宝石、书、锤、时光钟楼或其他未记录加速后，请重新导出同步。")
                 Text("首页显示时光钟楼、建筑学徒和研究助手的冷却倒计时，冷却结束时发送系统通知。提醒依据最近导出，不会推测下一次使用时间；再次使用后请重新导出。")
+                Text("设置中的免打扰每天按设备当地时间生效，支持跨午夜。期间到期的提醒不发送、不补发；之后的提醒正常安排。")
             }
         }.navigationTitle("使用指南").navigationBarTitleDisplayMode(.inline)
     }

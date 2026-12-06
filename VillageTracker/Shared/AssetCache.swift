@@ -2,13 +2,30 @@ import Foundation
 import UIKit
 
 enum AssetCache {
+    private final class CachedIcon: NSObject {
+        let image: UIImage?
+        init(_ image: UIImage?) { self.image = image }
+    }
+    private static let icons: NSCache<NSString, CachedIcon> = {
+        let cache = NSCache<NSString, CachedIcon>()
+        cache.countLimit = 128
+        cache.totalCostLimit = 4 * 1024 * 1024
+        return cache
+    }()
     static func key(_ item: Upgrade) -> String {
         [4, 26, 28, 73].contains(item.dataID / 1_000_000) ? "\(item.dataID)" : "\(item.dataID)_\(item.targetLevel)"
     }
     static func image(_ item: Upgrade) -> UIImage? {
+        let identifier = key(item) as NSString
+        if let cached = icons.object(forKey: identifier) { return cached.image }
         guard let directory = try? SharedStore.directory() else { return nil }
-        return UIImage(contentsOfFile: directory.appendingPathComponent("icons/\(key(item)).png").path)
+        let image = UIImage(contentsOfFile: directory.appendingPathComponent("icons/\(identifier).png").path)
+        let cost = image.map { Int($0.size.width * $0.size.height * $0.scale * $0.scale) * 4 } ?? 1
+        icons.setObject(CachedIcon(image), forKey: identifier, cost: cost)
+        return image
     }
+    static func invalidate(_ item: Upgrade) { icons.removeObject(forKey: key(item) as NSString) }
+    static func reset() { icons.removeAllObjects() }
     static func candidates(_ item: Upgrade) -> [URL] {
         guard let name = ItemNames.english[item.dataID] else { return [] }
         let slug = name.lowercased().replacingOccurrences(of: " ", with: "_").filter { !".?'’".contains($0) }

@@ -26,6 +26,16 @@ enum AppPalette {
         case .other: return accent
         }
     }
+    static func color(for category: UpgradeCategory, theme: AppTheme) -> Color {
+        switch theme {
+        case .elixir: return color(for: category)
+        case .clash: return adaptive(0x85602D, 0xDDB887)
+        case .royal: return adaptive(0x927035, 0xD8BF8C)
+        case .glass: return adaptive(0x3E6F86, 0xBFDFEB)
+        case .mono: return adaptive(0x41464C, 0xC2C6CA)
+        case .graphite: return adaptive(0x416E62, 0xA3C6B8)
+        }
+    }
     private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(uiColor: UIColor { traits in
             let value = traits.userInterfaceStyle == .dark ? dark : light

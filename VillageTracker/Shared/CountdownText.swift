@@ -6,10 +6,17 @@ struct CountdownText: View {
     var date = Date()
     var widget = false
     var showsDays = true
+    var live = false
     var body: some View {
         Group {
             if !widget {
-                Text(DisplayTime.remaining(until: end, now: date, finishedText: finishedText, showsDays: showsDays))
+                if live, end > date {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Text(DisplayTime.remaining(until: end, now: context.date, finishedText: finishedText, showsDays: showsDays))
+                    }
+                } else {
+                    Text(DisplayTime.remaining(until: end, now: date, finishedText: finishedText, showsDays: showsDays))
+                }
             } else if end <= date {
                 Text(finishedText)
             } else if #available(iOS 18.0, *) {

@@ -15,7 +15,7 @@ enum NotificationPlan {
     static let prefix = "village."
     // Reserve four slots for a test/import message and requests already being delivered.
     static let limit = 60
-    static func all(database: Database, now: Date) -> [PlannedNotification] {
+    static func all(database: Database, now: Date, calendar: Calendar = .current) -> [PlannedNotification] {
         guard database.settings.notificationsEnabled else { return [] }
         var plan: [PlannedNotification] = []
         for account in database.orderedAccounts {
@@ -63,13 +63,17 @@ enum NotificationPlan {
                     accountTag: first.tag, war: true))
             }
         }
-        return plan.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
+        let quietHours = database.settings.notificationQuietHours
+        return plan.filter { !quietHours.contains($0.date, calendar: calendar) }
+            .sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
     }
-    static func next(database: Database, now: Date) -> [PlannedNotification] { Array(all(database: database, now: now).prefix(limit)) }
+    static func next(database: Database, now: Date, calendar: Calendar = .current) -> [PlannedNotification] {
+        Array(all(database: database, now: now, calendar: calendar).prefix(limit))
+    }
 
-    static func stillValid(_ id: String, fireTime: Double, database: Database) -> Bool {
+    static func stillValid(_ id: String, fireTime: Double, database: Database, calendar: Calendar = .current) -> Bool {
         guard database.settings.notificationsEnabled else { return false }
-        return all(database: database, now: Date(timeIntervalSince1970: fireTime - 1))
+        return all(database: database, now: Date(timeIntervalSince1970: fireTime - 1), calendar: calendar)
             .contains { $0.id == id && abs($0.date.timeIntervalSince1970 - fireTime) < 0.1 }
     }
 }

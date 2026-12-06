@@ -40,6 +40,7 @@ enum ResourceService {
                     image.draw(in: CGRect(x: (80 - size.width) / 2, y: (80 - size.height) / 2, width: size.width, height: size.height))
                 }
                 try png.write(to: file, options: .atomic)
+                AssetCache.invalidate(item)
                 return
             } catch { continue }
         }

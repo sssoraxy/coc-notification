@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Validate the current device IPA against its build products and test logs."""
+import argparse
 import hashlib
 import json
 import os
@@ -14,6 +15,9 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 root = Path(__file__).resolve().parents[2]
+parser = argparse.ArgumentParser(description="Validate the current device IPA.")
+parser.add_argument("--sidestore", action="store_true", help="Validate the ASCII-named SideStore variant.")
+arguments = parser.parse_args()
 config = {}
 for line in (root / "VillageTracker/Config/Shared.xcconfig").read_text().splitlines():
     if "=" in line:
@@ -23,7 +27,8 @@ for line in (root / "VillageTracker/Config/Shared.xcconfig").read_text().splitli
 version = config["MARKETING_VERSION"]
 build = config["CURRENT_PROJECT_VERSION"]
 log_suffix = f"v{version}-b{build}"
-ipa = root / "dist" / f"VillageTracker-{version}-resign.ipa"
+variant = "SideStore" if arguments.sidestore else "resign"
+ipa = root / "dist" / f"VillageTracker-{version}-{variant}.ipa"
 build_log = root / "build" / f"device-build-{log_suffix}.log"
 core_log = root / "build" / f"core-tests-{log_suffix}.log"
 counts = re.findall(r"Executed (\d+) tests?, with (\d+) failures", core_log.read_text())
@@ -82,7 +87,7 @@ with tempfile.TemporaryDirectory(prefix=f"validate-ipa-b{build}-", dir=root / "b
         info = plistlib.loads((bundle / "Info.plist").read_bytes())
         expected_id = config["APP_BUNDLE_IDENTIFIER"] + (".widget" if index else "")
         assert info["CFBundleIdentifier"] == expected_id
-        assert info["CFBundleDisplayName"] == "COC小助手"
+        assert info["CFBundleDisplayName"] == ("VillageTracker" if arguments.sidestore else "COC小助手")
         assert info["CFBundleShortVersionString"] == version
         assert info["CFBundleVersion"] == build
         assert info["MinimumOSVersion"] == config["IPHONEOS_DEPLOYMENT_TARGET"]
@@ -127,6 +132,6 @@ with tempfile.TemporaryDirectory(prefix=f"validate-ipa-b{build}-", dir=root / "b
             "widget_query_metadata": True,
         })
 
-output = root / "build" / f"ipa-validation-{log_suffix}.json"
+output = root / "build" / f"ipa-validation-{log_suffix}-{variant}.json"
 output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
 print(json.dumps(report, ensure_ascii=False, indent=2))

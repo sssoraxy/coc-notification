@@ -251,7 +251,9 @@ struct Settings: Codable, Equatable {
     // Optional so databases made before account-following widgets still decode.
     var widgetAccountTag: String?
     var appearance: AppAppearance?
+    var quietHours: QuietHours?
     var appAppearance: AppAppearance { appearance ?? .system }
+    var notificationQuietHours: QuietHours { quietHours ?? QuietHours() }
 }
 
 struct War: Codable, Equatable {

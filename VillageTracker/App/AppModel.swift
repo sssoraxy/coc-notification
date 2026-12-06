@@ -34,6 +34,11 @@ final class AppModel: ObservableObject {
     func activate() async {
         #if DEBUG && targetEnvironment(simulator)
         prepareUITestingIfNeeded()
+        if ProcessInfo.processInfo.arguments.contains("--ui-preview") {
+            load()
+            notifications = previewNotificationReport
+            return
+        }
         #endif
         do { try SharedStore.migrateLocalAccountsIfNeeded() }
         catch { message = error.localizedDescription }
@@ -92,7 +97,12 @@ final class AppModel: ObservableObject {
         do {
             try SharedStore.update(change)
             load()
+            #if DEBUG && targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("--ui-preview") { notifications = previewNotificationReport }
+            else { notifications = await NotificationService.shared.synchronize() }
+            #else
             notifications = await NotificationService.shared.synchronize()
+            #endif
             WidgetCenter.shared.reloadAllTimelines()
             if let error = notifications.error { message = error }
         } catch { message = error.localizedDescription }
@@ -131,26 +141,19 @@ final class AppModel: ObservableObject {
             } catch { message = error.localizedDescription }
             return
         }
-        guard url.scheme == "rapsvillagetracker" else { return }
+        guard url.scheme?.lowercased() == "rapsvillagetracker" else { return }
         message = nil
         toastTask?.cancel()
         toast = nil
         detail = nil
         showImport = false
+        if TrackerLink.importsClipboard(url) {
+            selectedTab = 0
+            Task { await importClipboard() }
+            return
+        }
         if url.host == "sharing" { selectedTab = 2; showToast("请打开「小组件共享检查」查看签名状态"); return }
         if url.host == "import" { showImport = true; return }
-        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        if let tag = query.first(where: { $0.name == "tag" })?.value {
-            load()
-            selectedAccount = database.accounts[tag] == nil ? nil : tag
-            Task { await selectAccount(database.accounts[tag] == nil ? nil : tag) }
-            selectedTab = 0
-            if let itemID = query.first(where: { $0.name == "upgrade" })?.value {
-                if database.accounts[tag]?.upgrades.contains(where: { $0.id == itemID }) == true {
-                    detail = UpgradeSelection(tag: tag, upgradeID: itemID)
-                } else { showToast("升级记录已更新，已为你打开最新进度。") }
-            }
-        }
     }
     func showToast(_ text: String) {
         toastTask?.cancel()
@@ -179,6 +182,19 @@ final class AppModel: ObservableObject {
         guard !preparedUITesting else { return }
         preparedUITesting = true
         guard ProcessInfo.processInfo.arguments.contains("--ui-testing") else { return }
+        if ProcessInfo.processInfo.arguments.contains("--ui-preview") {
+            if ProcessInfo.processInfo.arguments.contains("--keep-preview-data") { return }
+            do { try SharedStore.update { database in
+                database = PreviewData.database()
+                database.settings.quietHours = QuietHours(isEnabled: true)
+                if let value = ProcessInfo.processInfo.environment["VILLAGE_PREVIEW_THEME"], let theme = AppTheme(rawValue: value) {
+                    database.settings.theme = theme
+                }
+                database.settings.appearance = .light
+            } }
+            catch { message = error.localizedDescription }
+            return
+        }
         // The UI runner can seed this simulator's clipboard without opening a
         // cross-app paste consent dialog for every fixture. Buttons still read
         // UIPasteboard and use the normal parser, storage and notification flow.
@@ -189,6 +205,12 @@ final class AppModel: ObservableObject {
             do { try SharedStore.update { $0 = Database() } }
             catch { message = error.localizedDescription }
         }
+    }
+    private var previewNotificationReport: NotificationReport {
+        let plan = NotificationPlan.next(database: database, now: Date())
+        return NotificationReport(authorization: .authorized, alertEnabled: true, soundEnabled: true,
+                                  scheduled: plan.count, total: plan.count, nextDate: plan.first?.date,
+                                  quietHoursActive: database.settings.notificationQuietHours.contains(Date()))
     }
     #endif
 }

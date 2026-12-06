@@ -25,7 +25,13 @@ bash VillageTracker/Scripts/build_unsigned.sh
 
 脚本会生成工程并构建真机 arm64 Release 包，输出到 `dist/`。打包时使用无证书的临时签名保留 App Group 声明，安装前仍需用自己的账号或证书重新签名。
 
-SideStore 自签版需要将 `VillageTracker/Config/App-Info.plist` 和 `VillageTracker/Config/Widget-Info.plist` 的 `CFBundleDisplayName` 改为 `VillageTracker` 后构建，以兼容 App ID 名称注册。应用内部的中文文案不受该字段影响。
+构建完成后，用下列命令生成 SideStore 自签版：
+
+```bash
+python3 VillageTracker/Scripts/package_ipa.py --sidestore
+```
+
+它只在打包副本中将主应用和扩展的系统显示名称设为 `VillageTracker`，以兼容 App ID 名称注册。源码配置和应用内部中文文案保持原样。
 
 公开发布前，还应检查 IPA 的文件与二进制内容。签名证书、描述文件、设备标识、真实数据和本机路径都不应随发布包公开。建议在使用通用路径的临时构建目录中生成公开版本，并移除二进制的调试符号。
 
@@ -45,7 +51,7 @@ bash VillageTracker/Scripts/build_signed.sh YOUR_TEAM_ID com.example.villagetrac
 swift test --package-path VillageTracker --scratch-path build/CoreTests --jobs 2
 ```
 
-测试覆盖数据解析、加成计算、工位、通知计划、小组件列表和时间线。它们使用虚构账号，不需要导入真实村庄，也不启动 iOS 模拟器。
+测试覆盖数据解析、加成计算、工位、通知计划、免打扰时段、首页刷新时机、小组件导入链接、列表和时间线。它们使用虚构账号，不需要导入真实村庄，也不启动 iOS 模拟器。
 
 ## 目录
 

@@ -7,7 +7,6 @@ struct WidgetSharingView: View {
     @State private var sharedCount: Int?
     @State private var queryRead: SharedStore.WidgetRead?
     @State private var installedCards: [String] = []
-    @State private var entitlementsFile: URL?
     @State private var problem: String?
     var body: some View {
         List {
@@ -37,20 +36,11 @@ struct WidgetSharingView: View {
                         model.load()
                         WidgetCenter.shared.reloadAllTimelines()
                         check()
-                        model.showToast(SharedStore.hasSharedContainer ? "已请求刷新，稍后可重新检查小组件读取记录。" : "共享权限缺失，请检查 LCSign 的 App Group 配置。")
+                        model.showToast(SharedStore.hasSharedContainer ? "已请求刷新，稍后可重新检查小组件读取记录。" : "应用与小组件暂时无法共享数据，请检查安装配置。")
                     } catch { problem = error.localizedDescription }
                 }
                 Button("重新检查") { check() }
                 ShareLink(item: diagnosticText) { Label("分享小组件诊断", systemImage: "square.and.arrow.up") }
-            }
-            Section("LCSign 重签检查") {
-                Text("新版 IPA 为主程序和桌面扩展都保留了 App Group 声明。重签时需要同时签名二者，保留应用组权限，并确保描述文件允许该组。")
-                Text("如果只添加签名后仍显示「未授权」，说明当前安装包没有获得共享组访问权限。需要使用支持相同 App Group 的签名配置重新签名；在应用里添加账号无法补上这项系统权限。")
-                Text("先添加「当前账号」卡片，应用首页切换村庄后会请求更新桌面。如果当前账号卡片可显示，但自选账号卡片不可选择，则重点检查账号查询；若两者都停在占位内容，则需检查扩展签名与加载。")
-                Text("在 LCSign 项目配置的「Entitlements → 导入」可导入下方权限文件。该选项只在证书签名时生效，描述文件也必须允许该共享组。「移除 Embedded」保持关闭，主程序和桌面扩展都需要签名。")
-                if let entitlementsFile {
-                    ShareLink(item: entitlementsFile) { Label("导出 LCSign 应用组权限文件", systemImage: "doc.badge.arrow.up") }
-                }
             }
             Section("诊断信息") {
                 LabeledContent("当前包名", value: Bundle.main.bundleIdentifier ?? "未知")
@@ -66,7 +56,6 @@ struct WidgetSharingView: View {
         catch { sharedCount = nil; problem = error.localizedDescription }
         lastRead = SharedStore.lastWidgetRead()
         queryRead = SharedStore.lastWidgetQuery()
-        entitlementsFile = try? SharedStore.signingEntitlementsFile()
         WidgetCenter.shared.getCurrentConfigurations { result in
             Task { @MainActor in
                 if let cards = try? result.get() {
