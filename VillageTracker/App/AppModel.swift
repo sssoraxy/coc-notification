@@ -186,6 +186,11 @@ final class AppModel: ObservableObject {
             if ProcessInfo.processInfo.arguments.contains("--keep-preview-data") { return }
             do { try SharedStore.update { database in
                 database = PreviewData.database()
+                if let text = ProcessInfo.processInfo.environment["VILLAGE_UI_TEST_PREVIEW_EXPORT"],
+                   let account = try? ExportParser.parse(text) {
+                    database.accounts = [account.tag: account]
+                    database.settings.widgetAccountTag = account.tag
+                }
                 database.settings.quietHours = QuietHours(isEnabled: true)
                 if let value = ProcessInfo.processInfo.environment["VILLAGE_PREVIEW_THEME"], let theme = AppTheme(rawValue: value) {
                     database.settings.theme = theme
@@ -218,5 +223,6 @@ final class AppModel: ObservableObject {
 struct UpgradeSelection: Identifiable {
     var tag: String
     var upgradeID: String
+    var simulatedEnd: Date? = nil
     var id: String { tag + upgradeID }
 }

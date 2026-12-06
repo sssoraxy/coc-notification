@@ -51,7 +51,17 @@ bash VillageTracker/Scripts/build_signed.sh YOUR_TEAM_ID com.example.villagetrac
 swift test --package-path VillageTracker --scratch-path build/CoreTests --jobs 2
 ```
 
-测试覆盖数据解析、加成计算、工位、通知计划、免打扰时段、首页刷新时机、小组件导入链接、列表和时间线。它们使用虚构账号，不需要导入真实村庄，也不启动 iOS 模拟器。
+测试覆盖数据解析、三种药水按小时模拟与逐瓶撤销、工位、通知计划、免打扰时段、首页刷新时机、小组件导入链接、列表和时间线，以及更新检测和战争查询的容错。它们使用虚构账号与注入的网络响应，不需要导入真实村庄，也不启动 iOS 模拟器。
+
+## 发布与更新检测
+
+正式版本使用 `vX.Y.Z` 格式的 tag，例如 `v1.5.0`；Release 标题使用 `COC小助手 1.5.0`。内部 build 号只用于应用构建，不写入 tag 和 Release 标题。发布文案见 `docs/RELEASE_NOTES_1.5.0.md`，外观变动统一写「优化了 UI」。
+
+关于页会并行检查 GitHub 最新正式 Release 和 jsDelivr 的 `testingcf`、`gcore` 两条 CDN 线路。成功检查间隔为六小时，手动检查不受此间隔限制；连接失败会保留上次结果。CDN 线路读取独立 `release-info` 分支的 `latest.json`，不读取源码分支。
+
+`.github/workflows/release-update-feed.yml` 在正式 Release 发布或编辑后刷新版本信息，也支持手动运行。首次部署应在发布后验证 `release-info/latest.json` 与最新 Release 一致，并验证两条 CDN 地址可读取该文件。GitHub 的 CDN 分支有缓存，版本刚发布时可能延迟显示；发布流程应刷新 jsDelivr 缓存并检查结果。该机制改善大陆网络可用性，但 CDN 和 GitHub 都仍受实际网络条件影响。
+
+备用游戏 API 密钥只发送给 RoyaleAPI 代理。未填写或代理查询失败时，战争查询使用 ClashKing 公开接口；公开记录可能有采集延迟。网络请求始终验证 HTTPS，不关闭 TLS 校验。
 
 ## 目录
 

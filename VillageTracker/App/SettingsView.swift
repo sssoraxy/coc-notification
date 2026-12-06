@@ -37,7 +37,8 @@ struct SettingsView: View {
                             model.notifications = await NotificationService.shared.synchronize()
                         } catch { model.message = error.localizedDescription }
                     }
-                } label: { Label(testing ? "正在安排…" : "5 秒后发送测试通知", systemImage: "bell.badge") }.disabled(testing)
+                } label: { Text(testing ? "正在安排…" : "5 秒后发送测试通知") }.disabled(testing)
+                    .accessibilityIdentifier("sendTestNotification")
                 Button("打开系统通知设置") { openURL(URL(string: UIApplication.openNotificationSettingsURLString)!) }
                 Toggle("快捷指令导入成功提醒", isOn: setting(\.confirmImport))
             } header: { Text("系统通知") } footer: {
@@ -96,7 +97,7 @@ struct SettingsView: View {
                 Button("刷新游戏资料、战争与图标") { Task { await model.refreshOnline(force: true) } }.disabled(model.isRefreshing)
                 if model.isRefreshing { HStack { ProgressView(); Text("正在更新资料…").font(.caption) } }
             } header: { Text("战争与游戏资料") } footer: {
-                Text("升级提醒无需联网。战争信息和物品图片来自 ClashKing；可选密钥通过 RoyaleAPI 代理访问，密钥需要配置相应代理的 IP 白名单。进攻次数是最近查询的快照。")
+                Text("升级提醒无需联网。不填密钥也可查询 ClashKing 公开收录的战争数据，采集可能有延迟；可选密钥通过 RoyaleAPI 代理查询实时数据，需要配置相应代理的 IP 白名单。")
             }
             Section("账号") {
                 ForEach(model.database.orderedAccounts) { account in
@@ -107,7 +108,8 @@ struct SettingsView: View {
                 Button("导入其他村庄") { model.showImport = true }
             }
             Section("关于") {
-                LabeledContent("COC小助手", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.0")
+                LabeledContent("COC小助手", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.5.0")
+                UpdateStatusView()
                 Text("根据提供的 Scriptable 脚本原生实现。非官方粉丝作品，未获 Supercell 认可。物品图片及游戏资料来自 ClashKing。")
                     .font(.caption).foregroundStyle(.secondary)
                 Link("Supercell 粉丝内容政策", destination: URL(string: "https://supercell.com/en/fan-content-policy/")!)
@@ -208,7 +210,6 @@ struct AccountSettingsView: View {
                 Text("自动统计普通工人小屋与 B.O.B.，活动工位单独计入总数。导出中的哥布林标记或同时进行的额外升级可识别活动工位；已开启但暂未使用时可手动设置。人数和通知按最近导出预测，活动结束后重新同步或设为未开启；仍在进行的工作会保留到完成。")
             }
             Section {
-                NavigationLink("管理药水、小食与助手") { BoostsView(tag: tag, embedded: true) }
                 if let account = model.database.accounts[tag] {
                     LabeledContent("上次导出", value: account.lastExport.formatted(date: .abbreviated, time: .shortened))
                     LabeledContent("大本营", value: account.townHall.map(String.init) ?? "未知")
@@ -230,84 +231,6 @@ struct AccountSettingsView: View {
                 }
             }
     }
-}
-
-struct BoostsView: View {
-    @EnvironmentObject private var model: AppModel
-    @Environment(\.dismiss) private var dismiss
-    let tag: String
-    var embedded = false
-    @State private var kind: BoostKind = .builderPotion
-    @State private var minutes = 60
-    var body: some View {
-        Group {
-            if embedded { form }
-            else { NavigationStack { form.toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } } } }
-        }
-    }
-    private var form: some View {
-        Form {
-            Section {
-                Picker("加成类型", selection: $kind) { ForEach(BoostKind.allCases) { Text($0.title).tag($0) } }
-                Stepper("剩余生效时间：\(minutes) 分钟", value: $minutes, in: 5...1440, step: 5)
-                Button("从现在添加，并更新完成提醒") {
-                    Task {
-                        await model.mutate { database in
-                            guard var account = database.accounts[tag] else { return }
-                            let now = Date()
-                            BoostEngine.addManual(kind, seconds: Double(minutes) * 60, now: now, to: &account)
-                            database.accounts[tag] = account
-                        }
-                    }
-                }
-            } header: { Text("记录游戏中已使用的加成") } footer: {
-                Text("这里只调整预测时间，不会在游戏内使用道具。同类加成延长时间，不重复叠加倍率；不同加成沿用原脚本的附加倍率算法。下次导入以游戏导出为准。")
-            }
-            if let account = model.database.accounts[tag] {
-                Section("当前加成") {
-                    let active = account.boosts.filter { $0.end > Date() }
-                    if active.isEmpty { Text("暂无生效中的加成").foregroundStyle(.secondary) }
-                    ForEach(active) { boost in
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(boost.kind.title)
-                            Text("\(boost.end.formatted(date: .abbreviated, time: .shortened)) 结束 · \(Int(boost.kind.extraSpeed + 1)) 倍速")
-                                .font(.caption).foregroundStyle(.secondary)
-                            if boost.manual {
-                                Button("撤销这条手动记录", role: .destructive) {
-                                    Task { await model.mutate { database in
-                                        guard var account = database.accounts[tag] else { return }
-                                        account.boosts.removeAll { $0.id == boost.id }
-                                        BoostEngine.recompute(&account)
-                                        database.accounts[tag] = account
-                                    } }
-                                }.font(.caption)
-                            }
-                        }
-                    }
-                }
-                Section("助手") {
-                    ForEach(["apprentice", "assistant", "alchemist"], id: \.self) { key in
-                        if let helper = account.helpers[key] {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text("\(helperName(key)) · \(helper.level) 级")
-                                Text(helper.cooldownEnd.map { $0 > Date() ? "冷却至 " + $0.formatted(date: .abbreviated, time: .shortened) : "冷却已结束" } ?? "未检测到冷却")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    Text("助手加速只计算导出中已开始的工作时段，不预先假设下一次自动工作。")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                if !account.unknownBoosts.isEmpty {
-                    Section("未识别的导出加成") {
-                        ForEach(account.unknownBoosts.keys.sorted(), id: \.self) { Text($0).font(.caption) }
-                        Text("这些加成尚未计入完成时间，实际进度请以游戏为准。") .font(.caption).foregroundStyle(.orange)
-                    }
-                }
-            }
-        }.navigationTitle("药水与助手").navigationBarTitleDisplayMode(.inline)
-    }
-    private func helperName(_ key: String) -> String { key == "apprentice" ? "建筑学徒" : key == "assistant" ? "实验室助手" : "炼金术士" }
 }
 
 struct WarsView: View {

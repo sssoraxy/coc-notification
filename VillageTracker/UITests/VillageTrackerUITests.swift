@@ -5,6 +5,128 @@ import UIKit
 final class VillageTrackerUITests: XCTestCase {
     private let app = XCUIApplication()
 
+    func testCompletionDatesNotificationControlsAndOptionalUpdate() {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "--ui-preview", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launchEnvironment["VILLAGE_UI_TEST_UPDATE"] = "1.6.0"
+        app.launch()
+        XCTAssertTrue(app.buttons["importVillageButton"].waitForExistence(timeout: 20))
+        let count = app.staticTexts["scheduledNotificationCount"]
+        XCTAssertTrue(count.label.contains("条通知已安排"))
+        XCTAssertFalse(app.buttons["测试"].exists)
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "upgrade-")).firstMatch
+        XCTAssertTrue(row.label.contains("完成时间"))
+        XCTAssertNotNil(row.label.range(of: #"\d{2}-\d{2} \d{2}:\d{2}"#, options: .regularExpression))
+        screenshot("1.5.0-01-完成时间")
+        app.tabBars.buttons["设置"].tap()
+        let test = app.buttons["sendTestNotification"]
+        reveal(test)
+        XCTAssertTrue(test.exists)
+        XCTAssertFalse(app.buttons["5 秒测试通知"].exists)
+        XCTAssertFalse(app.buttons["测试冷却提醒"].exists)
+        screenshot("1.5.0-02-通知设置")
+        let update = app.descendants(matching: .any).matching(identifier: "availableRelease").firstMatch
+        reveal(update)
+        XCTAssertTrue(update.label.contains("1.6.0"))
+        XCTAssertTrue(app.buttons["checkReleaseUpdate"].exists)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        screenshot("1.5.0-03-可选更新")
+    }
+
+    func testDashboardPotionsAddRemoveAndRestoreOriginalTimes() throws {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "--ui-preview", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        let fixture: [String: Any] = [
+            "tag": "#POTIONS", "timestamp": Int(Date().timeIntervalSince1970),
+            "buildings": [["data": 1000001, "lvl": 19], ["data": 1000015, "lvl": 1, "cnt": 6],
+                          ["data": 1000008, "lvl": 20, "timer": 72000]],
+            "units": [["data": 4000053, "lvl": 8, "timer": 260000]],
+            "pets": [["data": 73000009, "lvl": 11, "timer": 172800]],
+            "heroes2": [["data": 28000005, "lvl": 31, "timer": 36000]]
+        ]
+        app.launchEnvironment["VILLAGE_UI_TEST_PREVIEW_EXPORT"] = String(decoding: try JSONSerialization.data(withJSONObject: fixture), as: UTF8.self)
+        app.launch()
+        XCTAssertTrue(app.buttons["importVillageButton"].waitForExistence(timeout: 20))
+        let countBefore = app.staticTexts["scheduledNotificationCount"].label
+        let potions = [("builderPotion", "1000008_21_buildings_1"),
+                       ("researchPotion", "4000053_9_units_1"),
+                       ("petPotion", "73000009_12_pets_1")]
+        let originals = potions.map { completionDate(app.buttons["upgrade-\($0.1)"]) }
+        let builderBase = app.buttons["upgrade-28000005_32_heroes2_1"]
+        let builderBaseDate = completionDate(builderBase)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "simulatePotion-")).count, 3)
+        for (potion, upgradeID) in potions {
+            let index = potions.firstIndex { $0.0 == potion }!
+            let row = app.buttons["upgrade-\(upgradeID)"]
+            let icon = app.buttons["simulatePotion-\(potion)-#POTIONS"]
+            revealTowardsTop(icon)
+            XCTAssertGreaterThanOrEqual(icon.frame.width, 44)
+            XCTAssertGreaterThanOrEqual(icon.frame.height, 44)
+            icon.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.15)).tap()
+            let add = app.buttons["addPotion-\(potion)-#POTIONS"]
+            let minus = app.buttons["removePotion-\(potion)-#POTIONS"]
+            XCTAssertTrue(add.isHittable)
+            XCTAssertTrue(minus.isHittable)
+            for button in [add, minus] {
+                XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+                XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+            }
+            XCTAssertEqual(icon.value as? String, "1 瓶，共 60 分钟")
+            let one = completionDate(row)
+            XCTAssertNotEqual(one, originals[index])
+            XCTAssertTrue(row.label.contains("模拟完成时间"))
+            add.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.15)).tap()
+            XCTAssertEqual(icon.value as? String, "2 瓶，共 120 分钟")
+            XCTAssertNotEqual(completionDate(row), one)
+            minus.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.85)).tap()
+            XCTAssertEqual(completionDate(row), one)
+        }
+        XCTAssertEqual(completionDate(builderBase), builderBaseDate)
+        XCTAssertEqual(app.staticTexts["scheduledNotificationCount"].label, countBefore)
+        screenshot("1.5.0-04-首页三种药水模拟")
+        for (index, entry) in potions.enumerated() {
+            let minus = app.buttons["removePotion-\(entry.0)-#POTIONS"]
+            revealTowardsTop(minus)
+            minus.tap()
+            XCTAssertEqual(completionDate(app.buttons["upgrade-\(entry.1)"]), originals[index])
+            XCTAssertFalse(minus.exists)
+        }
+        screenshot("1.5.0-05-撤销药水恢复原时间")
+        XCTAssertEqual(app.staticTexts["scheduledNotificationCount"].label, countBefore)
+        app.buttons["simulatePotion-builderPotion-#POTIONS"].tap()
+        app.tabBars.buttons["设置"].tap()
+        app.tabBars.buttons["升级"].tap()
+        XCTAssertEqual(completionDate(app.buttons["upgrade-\(potions[0].1)"]), originals[0])
+        app.buttons["villageActions-#POTIONS"].tap()
+        XCTAssertTrue(app.buttons["管理账号"].exists)
+        XCTAssertFalse(app.buttons["模拟加速"].exists)
+        app.buttons["管理账号"].tap()
+        XCTAssertTrue(app.navigationBars["管理账号"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["模拟药水与助手加速"].exists)
+        app.buttons["关闭"].tap()
+        app.terminate()
+        app.launchArguments.insert("--keep-preview-data", at: 2)
+        app.launch()
+        XCTAssertTrue(app.buttons["importVillageButton"].waitForExistence(timeout: 20))
+        for (index, entry) in potions.enumerated() {
+            XCTAssertEqual(completionDate(app.buttons["upgrade-\(entry.1)"]), originals[index])
+        }
+    }
+
+    private func completionDate(_ row: XCUIElement) -> String {
+        let label = row.label
+        XCTAssertTrue(label.contains("完成时间"), label)
+        return label.components(separatedBy: "完成时间 ").last ?? label
+    }
+
+    private func revealTowardsTop(_ element: XCUIElement) {
+        for _ in 0..<12 {
+            if element.isHittable { return }
+            app.swipeDown()
+        }
+        XCTAssertTrue(element.isHittable)
+    }
+
     func testThemePreviewCardSelectsAtItsCenterAndPersists() {
         continueAfterFailure = false
         app.launchArguments = ["--ui-testing", "--ui-preview", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
