@@ -1,0 +1,68 @@
+name: Update release feed
+
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-update-feed
+  cancel-in-progress: false
+
+jobs:
+  update-feed:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish metadata for the latest stable release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        shell: python
+        run: |
+          import base64
+          import json
+          import os
+          import re
+          import urllib.error
+          import urllib.request
+
+          repository = os.environ["GH_REPO"]
+          def api(path, method="GET", data=None, optional=False):
+              payload = None if data is None else json.dumps(data).encode()
+              request = urllib.request.Request(
+                  "https://api.github.com/repos/" + repository + "/" + path,
+                  data=payload, method=method,
+                  headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                           "Accept": "application/vnd.github+json", "Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(request, timeout=30) as response:
+                      return json.load(response)
+              except urllib.error.HTTPError as error:
+                  if optional and error.code == 404:
+                      return None
+                  raise
+
+          release = api("releases/latest")
+          tag = release["tag_name"]
+          if release["draft"] or release["prerelease"] or not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+              raise SystemExit("Latest release must use a stable vX.Y.Z tag without a build suffix")
+          manifest = {"schema": 1, "repository": repository, "version": tag[1:],
+                      "tag": tag, "published_at": release["published_at"]}
+          content = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+          previous = api("contents/latest.json?ref=release-info", optional=True)
+          if previous and base64.b64decode(previous["content"]).decode() == content:
+              print("Release feed already current")
+              raise SystemExit(0)
+          ref = api("git/ref/heads/release-info", optional=True)
+          blob = api("git/blobs", "POST", {"content": content, "encoding": "utf-8"})
+          tree = api("git/trees", "POST", {"tree": [{"path": "latest.json", "mode": "100644", "type": "blob", "sha": blob["sha"]}]})
+          commit = api("git/commits", "POST", {"message": "Update release feed to " + tag,
+                       "tree": tree["sha"], "parents": [ref["object"]["sha"]] if ref else []})
+          if ref:
+              api("git/refs/heads/release-info", "PATCH", {"sha": commit["sha"], "force": False})
+          else:
+              api("git/refs", "POST", {"ref": "refs/heads/release-info", "sha": commit["sha"]})
+          print("Release feed updated to " + tag)
