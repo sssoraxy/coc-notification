@@ -15,8 +15,6 @@ struct ThemeSelectionView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
-                Text("每个主题都有独立的材质、边框、字体和进度设计。点击选择，应用卡片和跟随应用的小组件会一起更新。")
-                    .font(.subheadline).foregroundStyle(.secondary)
                 ForEach(AppTheme.allCases) { theme in
                     Button {
                         Task { await model.mutate { $0.settings.theme = theme } }
@@ -29,7 +27,6 @@ struct ThemeSelectionView: View {
                                     Label("已选择", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(AppPalette.accent)
                                 }
                             }
-                            Text(theme.detail).font(.caption).foregroundStyle(.secondary)
                             WidgetPanel(database: database, accountTag: database.settings.widgetAccountTag, date: date,
                                         family: .systemMedium, theme: theme, style: .bars, preview: true)
                                 .frame(height: 170)

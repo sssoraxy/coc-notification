@@ -15,7 +15,7 @@ final class UpdateService: ObservableObject {
 
     init(defaults: UserDefaults = .standard, client: ReleaseUpdateClient = ReleaseUpdateClient()) {
         self.defaults = defaults; self.client = client
-        current = ReleaseVersion(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.5.0")!
+        current = ReleaseVersion(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.5.1")!
         latest = defaults.string(forKey: "release.latestVersion").flatMap(ReleaseVersion.init)
         checkedAt = defaults.object(forKey: "release.checkedAt") as? Date
     }
@@ -51,27 +51,26 @@ final class UpdateService: ObservableObject {
 struct UpdateStatusView: View {
     @ObservedObject private var updates = UpdateService.shared
     var body: some View {
-        if let release = updates.available {
-            Link(destination: ReleaseUpdateClient.latestPage) {
-                LabeledContent {
-                    Text("v" + release.text)
-                } label: {
-                    Text("有新版本").foregroundStyle(.red)
-                }
-            }.accessibilityIdentifier("availableRelease")
-        } else if updates.checking {
-            HStack { ProgressView(); Text("正在检查更新…") }.font(.subheadline)
-        } else if updates.checkedAt != nil, !updates.failed {
-            Text("当前已是最新版本").font(.subheadline).foregroundStyle(.secondary)
-        }
-        if updates.failed {
-            Text(updates.available == nil ? "暂时无法检查更新，请稍后重试。" : "本次检查失败，保留上次发现的更新。")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        Button("检查更新") { Task { await updates.check(force: true) } }
-            .disabled(updates.checking).accessibilityIdentifier("checkReleaseUpdate")
-        Text("更新由你决定，点击新版本可前往 GitHub Releases。")
-            .font(.caption).foregroundStyle(.secondary)
-            .task { await updates.check() }
+        Group {
+            if let release = updates.available {
+                Link(destination: ReleaseUpdateClient.latestPage) {
+                    LabeledContent {
+                        Text("v" + release.text)
+                    } label: {
+                        Text("有新版本").foregroundStyle(.red)
+                    }
+                }.accessibilityIdentifier("availableRelease")
+            } else if updates.checking {
+                HStack { ProgressView(); Text("正在检查更新…") }.font(.subheadline)
+            } else if updates.checkedAt != nil, !updates.failed {
+                Text("当前已是最新版本").font(.subheadline).foregroundStyle(.secondary)
+            }
+            if updates.failed {
+                Text(updates.available == nil ? "暂时无法检查更新，请稍后重试。" : "本次检查失败，保留上次发现的更新。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Button("检查更新") { Task { await updates.check(force: true) } }
+                .disabled(updates.checking).accessibilityIdentifier("checkReleaseUpdate")
+        }.task { await updates.check() }
     }
 }

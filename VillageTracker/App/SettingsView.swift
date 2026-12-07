@@ -21,8 +21,6 @@ struct SettingsView: View {
                         Text("深色").tag(AppAppearance.dark)
                     }.pickerStyle(.segmented).accessibilityIdentifier("manualAppearance")
                 }
-                Text("默认随系统在浅色和深色之间切换。桌面卡片可单独设置主题。")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             Section {
                 NotificationStatusCard().listRowInsets(EdgeInsets())
@@ -41,9 +39,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("sendTestNotification")
                 Button("打开系统通知设置") { openURL(URL(string: UIApplication.openNotificationSettingsURLString)!) }
                 Toggle("快捷指令导入成功提醒", isOn: setting(\.confirmImport))
-            } header: { Text("系统通知") } footer: {
-                Text("提醒会预先交给 iOS 调度，应用关闭后也可送达。请在系统设置允许通知、声音和横幅；若启用专注模式或通知摘要，显示时间可能受系统设置影响。")
-            }
+            } header: { Text("系统通知") }
             Section {
                 Toggle("启用免打扰", isOn: quietHoursBinding(\.isEnabled))
                     .accessibilityIdentifier("quietHoursEnabled")
@@ -58,9 +54,7 @@ struct SettingsView: View {
                         .font(.subheadline).foregroundStyle(AppPalette.accent)
                         .accessibilityIdentifier("quietHoursSummary")
                 }
-            } header: { Text("免打扰时间段") } footer: {
-                Text("按设备当地时间每天生效，可跨午夜。期间不发送升级、冷却、战争、导入或测试通知；已到期提醒不补发，之后的提醒正常安排。开始与结束相同表示全天免打扰。")
-            }
+            } header: { Text("免打扰时间段") }
             Section("桌面小组件") {
                 Picker("当前桌面账号", selection: Binding(get: { model.database.settings.widgetAccountTag }, set: { tag in
                     Task { await model.selectAccount(tag) }
@@ -68,8 +62,6 @@ struct SettingsView: View {
                     Text("全部村庄").tag(String?.none)
                     ForEach(model.database.orderedAccounts) { account in Text(account.name).tag(Optional(account.tag)) }
                 }
-                Text("「当前账号」卡片跟随首页选择。需要为不同卡片分别指定账号时，添加「自选账号」卡片。")
-                    .font(.caption).foregroundStyle(.secondary)
                 NavigationLink { ThemeSelectionView() } label: {
                     LabeledContent("主题与卡片风格", value: model.theme.title)
                 }.accessibilityIdentifier("themeSelection")
@@ -80,7 +72,7 @@ struct SettingsView: View {
                 NavigationLink("添加小组件与自动化教程") { GuideView() }
                 NavigationLink("小组件共享检查") { WidgetSharingView() }
                 if !SharedStore.hasSharedContainer {
-                    Text("当前签名未提供 App Group。应用可本地保存，但桌面小组件无法共享账号数据；请按安装说明签名应用和扩展。")
+                    Label("小组件共享未授权", systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(.orange)
                 }
             }
@@ -96,9 +88,7 @@ struct SettingsView: View {
                 }
                 Button("刷新游戏资料、战争与图标") { Task { await model.refreshOnline(force: true) } }.disabled(model.isRefreshing)
                 if model.isRefreshing { HStack { ProgressView(); Text("正在更新资料…").font(.caption) } }
-            } header: { Text("战争与游戏资料") } footer: {
-                Text("升级提醒无需联网。不填密钥也可查询 ClashKing 公开收录的战争数据，采集可能有延迟；可选密钥通过 RoyaleAPI 代理查询实时数据，需要配置相应代理的 IP 白名单。")
-            }
+            } header: { Text("战争与游戏资料") }
             Section("账号") {
                 ForEach(model.database.orderedAccounts) { account in
                     NavigationLink { AccountSettingsView(tag: account.tag, embedded: true) } label: {
@@ -108,10 +98,8 @@ struct SettingsView: View {
                 Button("导入其他村庄") { model.showImport = true }
             }
             Section("关于") {
-                LabeledContent("COC小助手", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.5.0")
+                LabeledContent("COC小助手", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.5.1")
                 UpdateStatusView()
-                Text("根据提供的 Scriptable 脚本原生实现。非官方粉丝作品，未获 Supercell 认可。物品图片及游戏资料来自 ClashKing。")
-                    .font(.caption).foregroundStyle(.secondary)
                 Link("Supercell 粉丝内容政策", destination: URL(string: "https://supercell.com/en/fan-content-policy/")!)
                 Link("ClashKing", destination: URL(string: "https://clashk.ing")!)
                 Link("工人小屋图标素材 · RainbowLauncher / CC0", destination: URL(string: "https://blendswap.com/blend/13406")!)
@@ -206,9 +194,7 @@ struct AccountSettingsView: View {
                 }.onChange(of: extraResearchers) { _, count in
                     Task { await model.mutate { $0.accounts[tag]?.extraResearchSlots = count < 0 ? nil : count } }
                 }
-            } header: { Text("工人和研究位") } footer: {
-                Text("自动统计普通工人小屋与 B.O.B.，活动工位单独计入总数。导出中的哥布林标记或同时进行的额外升级可识别活动工位；已开启但暂未使用时可手动设置。人数和通知按最近导出预测，活动结束后重新同步或设为未开启；仍在进行的工作会保留到完成。")
-            }
+            } header: { Text("工人和研究位") }
             Section {
                 if let account = model.database.accounts[tag] {
                     LabeledContent("上次导出", value: account.lastExport.formatted(date: .abbreviated, time: .shortened))

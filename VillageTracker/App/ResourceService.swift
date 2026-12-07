@@ -4,6 +4,7 @@ import UIKit
 @MainActor
 enum ResourceService {
     static func refresh(force: Bool = false) async {
+        guard !Task.isCancelled else { return }
         guard let database = try? SharedStore.load(), let base = try? SharedStore.directory() else { return }
         let directory = base.appendingPathComponent("icons")
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -18,6 +19,7 @@ enum ResourceService {
                 if Task.isCancelled { break }
             }
         }
+        guard !Task.isCancelled else { return }
         await refreshDurations(base: base, force: force)
     }
     private static func download(_ item: Upgrade, directory: URL, force: Bool) async {
@@ -31,6 +33,7 @@ enum ResourceService {
             do {
                 let request = URLRequest(url: url, cachePolicy: force ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy, timeoutInterval: 5)
                 let (data, response) = try await URLSession.shared.data(for: request)
+                try Task.checkCancellation()
                 guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 5_000_000,
                       let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { continue }
                 let renderer = UIGraphicsImageRenderer(size: CGSize(width: 80, height: 80))
@@ -42,8 +45,11 @@ enum ResourceService {
                 try png.write(to: file, options: .atomic)
                 AssetCache.invalidate(item)
                 return
-            } catch { continue }
+            } catch {
+                if TaskCancellation.isCancellation(error) || Task.isCancelled { return }
+            }
         }
+        guard !Task.isCancelled else { return }
         try? Data().write(to: failure)
     }
     private static func refreshDurations(base: URL, force: Bool) async {
@@ -53,15 +59,19 @@ enum ResourceService {
         let modified = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate]) as? Date ?? .distantPast
         if force || Date().timeIntervalSince(modified) > 7 * 86400 {
             for endpoint in ["https://assets.clashk.ing/static_data.json", "https://assets.clashk.ing/static_data"] {
+                guard !Task.isCancelled else { return }
                 do {
                     let request = URLRequest(url: URL(string: endpoint)!, cachePolicy: force ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy, timeoutInterval: 8)
                     let (data, response) = try await URLSession.shared.data(for: request)
+                    try Task.checkCancellation()
                     guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 30_000_000 else { continue }
                     let object = try JSONSerialization.jsonObject(with: data)
                     var found: [String: [String: Double]] = [:]
                     UpgradeDurations.collect(object, into: &found)
                     if !found.isEmpty { durations = found; try JSONEncoder().encode(found).write(to: file, options: .atomic); break }
-                } catch { continue }
+                } catch {
+                    if TaskCancellation.isCancellation(error) || Task.isCancelled { return }
+                }
             }
         }
         guard !durations.isEmpty else { return }

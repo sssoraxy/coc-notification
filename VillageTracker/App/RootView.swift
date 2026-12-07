@@ -43,9 +43,9 @@ struct DashboardView: View {
                     }
                 }.padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 16)
             }.background(AppPalette.background.ignoresSafeArea())
+                .refreshable { await model.refreshOnline(force: true) }
         }
         .toolbar(.hidden, for: .navigationBar)
-        .refreshable { await model.refreshOnline(force: true) }
         .sheet(item: $managing) { AccountSettingsView(tag: $0.tag) }
         .onChange(of: model.database.accounts) { _, accounts in
             simulations = simulations.filter { tag, simulation in
@@ -281,7 +281,7 @@ struct NotificationStatusCard: View {
                     if report.allowed, model.database.settings.notificationsEnabled {
                         Text("已安排 \(report.scheduled) 条提醒" + (report.nextDate.map { " · 下一条 " + $0.formatted(.dateTime.month().day().hour().minute()) } ?? ""))
                             .font(.caption).foregroundStyle(.secondary)
-                    } else { Text("允许系统通知后，升级完成时即可收到提醒。") .font(.caption).foregroundStyle(.secondary) }
+                    }
                 }
                 Spacer(minLength: 0)
             }
@@ -294,13 +294,9 @@ struct NotificationStatusCard: View {
                 Button("在系统设置检查横幅与声音") { openURL(URL(string: UIApplication.openNotificationSettingsURLString)!) }.font(.caption)
             }
             if let error = report.error { Text(error).font(.caption).foregroundStyle(.orange) }
-            if model.database.settings.notificationQuietHours.isEnabled {
-                Text("每天 \(model.database.settings.notificationQuietHours.timeRangeText) 免打扰，期间到期的提醒不补发。")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
             if report.total > NotificationPlan.limit {
-                Text("共有 \(report.total) 条未来提醒，目前优先安排最近 \(NotificationPlan.limit) 条。请定期打开应用，补排后续提醒。")
-                    .font(.caption).foregroundStyle(.orange)
+                LabeledContent("未来提醒", value: "\(report.total) 条")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }.padding(16).background(Color(hex: 0x8ADDB2).opacity(0.055), in: RoundedRectangle(cornerRadius: 18))
         }

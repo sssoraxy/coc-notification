@@ -77,14 +77,16 @@ struct WarAPIClient {
     private func json(_ path: String, token: String? = nil) async throws -> Any {
         let url = URL(string: (token == nil ? publicBase : keyedBase) + path)!
         for attempt in 0..<2 {
+            try Task.checkCancellation()
             do {
                 let result = try await http.get(url, token: token, timeout: 8)
+                try Task.checkCancellation()
                 guard result.status == 200 else { throw WarAPIError.response(result.status) }
                 guard result.data.count <= 8_000_000,
                       let object = try? JSONSerialization.jsonObject(with: result.data, options: [.fragmentsAllowed]) else { throw WarAPIError.invalidData }
                 return object
             } catch {
-                try Task.checkCancellation()
+                try TaskCancellation.check(error)
                 if let failure = error as? WarAPIError {
                     switch failure {
                     case .response(let code) where code >= 500: break
@@ -104,7 +106,7 @@ struct WarAPIClient {
                 if let player = try await json("players/\(encoded(tag))", token: key) as? [String: Any], player["tag"] as? String == tag {
                     return Self.playerInfo(player)
                 }
-            } catch { try Task.checkCancellation() }
+            } catch { try TaskCancellation.check(error) }
         }
         let result = try await json("v2/player/search?query=\(encoded(tag))&limit=10") as? [String: Any]
         guard let items = result?["items"] as? [[String: Any]] else { throw WarAPIError.invalidData }
@@ -121,7 +123,7 @@ struct WarAPIClient {
     func war(_ tag: String, key: String = "", now: Date = Date()) async throws -> WarCache {
         if !key.isEmpty {
             do { return try await keyedWar(tag, key: key, now: now) }
-            catch { try Task.checkCancellation() }
+            catch { try TaskCancellation.check(error) }
         }
         var candidates: [War] = []
         var completeLookup = false
@@ -135,7 +137,7 @@ struct WarAPIClient {
                     candidates.append(war)
                 }
             }
-        } catch { try Task.checkCancellation(); lastError = error }
+        } catch { try TaskCancellation.check(error); lastError = error }
         if let war = WarParser.current(candidates, now: now) { return publicCache(war, now: now) }
         do {
             let group = try await json("v2/cwl/\(encoded(tag))/group") as? [String: Any]
@@ -149,7 +151,7 @@ struct WarAPIClient {
                     }
                 }
             }
-        } catch { try Task.checkCancellation(); lastError = error }
+        } catch { try TaskCancellation.check(error); lastError = error }
         if let war = WarParser.current(candidates, now: now) { return publicCache(war, now: now) }
         do {
             let history = try await json("v2/clan/\(encoded(tag))/wars?limit=10") as? [String: Any]
@@ -159,7 +161,7 @@ struct WarAPIClient {
                 let league = (detail["tag"] as? String).map { $0 != "#0" && !$0.isEmpty } ?? false
                 if let war = WarParser.summarize(detail, clanTag: tag, league: league) { candidates.append(war) }
             }
-        } catch { try Task.checkCancellation(); lastError = error }
+        } catch { try TaskCancellation.check(error); lastError = error }
         if let war = WarParser.current(candidates, now: now) { return publicCache(war, now: now) }
         guard completeLookup else { throw lastError }
         return WarCache(fetched: now, note: "公开服务暂未收录进行中的战争，可能存在采集延迟。")

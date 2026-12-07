@@ -61,4 +61,41 @@ final class WarAPIClientTests: XCTestCase {
         do { _ = try await client.war("#CLAN", now: now); XCTFail("Invalid payload must not clear existing data") }
         catch { }
     }
+
+    func testCancelledPlayerRequestDoesNotRetryOrFallBackToAnotherAPI() async {
+        let requests = RequestCounter()
+        let client = WarAPIClient(http: HTTPSClient { _ in
+            await requests.record()
+            throw URLError(.cancelled)
+        })
+        do {
+            _ = try await client.player("#PLAYER", key: UUID().uuidString)
+            XCTFail("A cancelled request must end the lookup")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+        let count = await requests.count
+        XCTAssertEqual(count, 1)
+    }
+
+    func testCancelledWarRequestDoesNotQueryOtherSourcesOrClearTheCache() async {
+        let requests = RequestCounter()
+        let client = WarAPIClient(http: HTTPSClient { _ in
+            await requests.record()
+            throw CancellationError()
+        })
+        do {
+            _ = try await client.war("#CLAN", now: now)
+            XCTFail("Cancellation must propagate rather than returning an empty war cache")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+        let count = await requests.count
+        XCTAssertEqual(count, 1)
+    }
+
+    private actor RequestCounter {
+        private(set) var count = 0
+        func record() { count += 1 }
+    }
 }

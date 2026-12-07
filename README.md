@@ -4,11 +4,11 @@
 
 应用根据你在游戏中复制的「数据导出」工作。日常升级提醒无需填写 API 密钥，也无需保持应用在前台运行。
 
-**当前版本：1.5.0 · 支持 iOS / iPadOS 17 及以上**
+**当前版本：1.5.1 · 支持 iOS / iPadOS 17 及以上**
 
-本版新增在线更新检测和加速模拟，修复部落战争数据查询异常，并优化了 UI。
+本版修复首页下拉刷新时可能出现的错误提示，并优化了 UI。
 
-[下载 SideStore 安装包](https://github.com/sssoraxy/coc-notification/releases/download/v1.5.0/VillageTracker-1.5.0-SideStore.ipa) · [校验文件](https://github.com/sssoraxy/coc-notification/releases/download/v1.5.0/SHA256SUMS.txt) · [全部版本](https://github.com/sssoraxy/coc-notification/releases) · [反馈问题](https://github.com/sssoraxy/coc-notification/issues)
+[下载 SideStore 安装包](https://github.com/sssoraxy/coc-notification/releases/download/v1.5.1/VillageTracker-1.5.1-SideStore.ipa) · [校验文件](https://github.com/sssoraxy/coc-notification/releases/download/v1.5.1/SHA256SUMS.txt) · [全部版本](https://github.com/sssoraxy/coc-notification/releases) · [反馈问题](https://github.com/sssoraxy/coc-notification/issues)
 
 ## 可以做什么
 
@@ -26,7 +26,7 @@
 
 ### 使用 SideStore 自签
 
-1. 从 [Releases](https://github.com/sssoraxy/coc-notification/releases) 下载 `VillageTracker-1.5.0-SideStore.ipa`，保存到 iPhone 的「文件」中。
+1. 从 [Releases](https://github.com/sssoraxy/coc-notification/releases) 下载 `VillageTracker-1.5.1-SideStore.ipa`，保存到 iPhone 的「文件」中。
 2. 打开已配置好的 SideStore，使用添加应用的入口选择 IPA，并按 SideStore 的要求完成签名安装。
 3. 如果询问是否保留应用扩展，选择保留，桌面小组件需要该扩展。
 4. 第一次打开应用时，允许通知；在「设置」中点击「5 秒后发送测试通知」，随后返回桌面或锁屏检查。
@@ -178,6 +178,11 @@ App 内时光钟楼、建筑学徒和研究助手的冷却只显示小时、分�
 本仓库的预览和测试使用虚构数据，不包含真实村庄导出、个人签名证书、设备描述文件或运行诊断。反馈问题时，请遮盖玩家标签、设备信息和密钥。
 
 ## 版本更新
+
+**1.5.1（2026-12-07）**
+
+- 修复首页下拉刷新时可能出现的错误提示，改善刷新稳定性。
+- 优化了 UI。
 
 **1.5.0（2026-12-06）**
 

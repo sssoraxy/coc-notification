@@ -18,6 +18,7 @@ final class AppModel: ObservableObject {
     @Published var detail: UpgradeSelection?
     private var requestingPermission = false
     private var toastTask: Task<Void, Never>?
+    private let onlineRefresh = RefreshOperation()
     var theme: AppTheme { database.settings.theme }
     var appearance: AppAppearance { database.settings.appAppearance }
     var visibleAccounts: [Account] {
@@ -119,17 +120,21 @@ final class AppModel: ObservableObject {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--ui-testing") { return }
         #endif
-        guard !isRefreshing else { return }
-        isRefreshing = true
-        defer { isRefreshing = false }
-        do { try await WarService.shared.refresh(force: force) }
-        catch { message = error.localizedDescription }
-        load()
-        notifications = await NotificationService.shared.synchronize()
-        WidgetCenter.shared.reloadAllTimelines()
-        await ResourceService.refresh(force: force)
-        load()
-        WidgetCenter.shared.reloadAllTimelines()
+        let error = await onlineRefresh.run { [self] in
+            isRefreshing = true
+            defer { isRefreshing = false }
+            try await WarService.shared.refresh(force: force)
+            try Task.checkCancellation()
+            load()
+            notifications = await NotificationService.shared.synchronize()
+            try Task.checkCancellation()
+            WidgetCenter.shared.reloadAllTimelines()
+            await ResourceService.refresh(force: force)
+            try Task.checkCancellation()
+            load()
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        if let error { message = error.localizedDescription }
     }
     func handle(_ url: URL) {
         if url.isFileURL {

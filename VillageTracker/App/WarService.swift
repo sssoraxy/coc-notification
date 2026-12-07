@@ -13,6 +13,7 @@ final class WarService {
             if force || account.clanChecked == nil || Date().timeIntervalSince(account.clanChecked!) > 21600 {
                 do {
                     let player = try await client.player(account.tag, key: APIKeyStore.read())
+                    try Task.checkCancellation()
                     clan = player.clan
                     try SharedStore.update { database in
                         guard database.accounts[account.tag] != nil else { return }
@@ -22,7 +23,7 @@ final class WarService {
                         database.accounts[account.tag]?.networkError = nil
                     }
                 } catch {
-                    try Task.checkCancellation()
+                    try TaskCancellation.check(error)
                     try SharedStore.update { $0.accounts[account.tag]?.networkError = networkMessage(error) }
                 }
             }
@@ -30,6 +31,7 @@ final class WarService {
             if !force, let cache = snapshot.wars[clan.tag], Date().timeIntervalSince(cache.fetched) < 600 { continue }
             do {
                 let cache = try await client.war(clan.tag, key: APIKeyStore.read())
+                try Task.checkCancellation()
                 try SharedStore.update { database in
                     if cache.war == nil, cache.note.contains("暂未收录"),
                        var previous = database.wars[clan.tag], let war = previous.war, war.end > Date() {
@@ -38,7 +40,7 @@ final class WarService {
                     } else { database.wars[clan.tag] = cache }
                 }
             } catch {
-                try Task.checkCancellation()
+                try TaskCancellation.check(error)
                 // A network outage does not discard the last known war or its reminders.
                 try SharedStore.update { database in
                     if database.wars[clan.tag] != nil { database.wars[clan.tag]?.note = "更新失败：\(networkMessage(error))" }

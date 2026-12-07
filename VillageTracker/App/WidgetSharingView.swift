@@ -22,7 +22,7 @@ struct WidgetSharingView: View {
                     LabeledContent("小组件读取账号", value: "\(lastRead.accounts)")
                     if let kind = lastRead.kind { LabeledContent("最近读取卡片", value: kind == "current" ? "当前账号" : "自选账号") }
                 } else {
-                    Text("尚未收到小组件的读取记录。添加卡片后返回本页重新检查。") .font(.caption).foregroundStyle(.secondary)
+                    LabeledContent("小组件最近读取", value: "暂无记录")
                 }
                 if let queryRead {
                     LabeledContent("账号列表最近查询", value: queryRead.date.formatted(date: .abbreviated, time: .standard))
