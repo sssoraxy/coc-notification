@@ -56,6 +56,12 @@ struct VillageTrackerApp: App {
                 .task { await model.activate(); await model.refreshOnline() }
                 .onOpenURL { model.handle($0) }
                 .onChange(of: scenePhase) { _, phase in
+                    // Progress changes with time even when the saved export has
+                    // not changed. Refresh independently of online requests so
+                    // returning to the Home Screen does not leave an old snapshot.
+                    if phase == .active || phase == .background {
+                        WidgetCenter.shared.reloadAllTimelines()
+                    }
                     if phase == .active { Task { await model.activate() } }
                     if phase == .background { AppDelegate.scheduleBackgroundRefresh() }
                 }

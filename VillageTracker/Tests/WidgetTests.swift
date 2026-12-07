@@ -123,12 +123,55 @@ final class WidgetTests: XCTestCase {
         XCTAssertTrue(all.contains(now.addingTimeInterval(101)))
         XCTAssertTrue(all.allSatisfy { $0 >= now })
     }
+    func testActiveUpgradeProgressNeverWaitsHalfAnHourForASnapshot() throws {
+        var database = database()
+        database.accounts["#A"]!.upgrades[0].end = now.addingTimeInterval(4 * 3600)
+        database.accounts["#A"]!.upgrades[0].duration = 8 * 3600
+        let dates = WidgetTimelineSchedule.dates(database: database, accountTag: "#A", from: now, dynamicCountdown: true)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(dates.last), now.addingTimeInterval(3600))
+        for (earlier, later) in zip(dates, dates.dropFirst()) {
+            XCTAssertLessThanOrEqual(later.timeIntervalSince(earlier), 5 * 60)
+        }
+
+        let comparisonDate = now.addingTimeInterval(15 * 60)
+        let snapshot = try XCTUnwrap(dates.last { $0 <= comparisonDate })
+        let item = try XCTUnwrap(database.accounts["#A"]?.upgrades.first)
+        XCTAssertEqual(Int(item.progress(at: snapshot) * 100), Int(item.progress(at: comparisonDate) * 100))
+    }
+    func testFrequentProgressSnapshotsStopAfterTheLastUpgradeCompletes() {
+        var database = database()
+        database.accounts["#A"]!.upgrades[0].end = now.addingTimeInterval(12 * 60)
+        let dates = WidgetTimelineSchedule.dates(database: database, accountTag: "#A", from: now, dynamicCountdown: true)
+        XCTAssertTrue(dates.contains(now.addingTimeInterval(5 * 60)))
+        XCTAssertTrue(dates.contains(now.addingTimeInterval(10 * 60)))
+        XCTAssertTrue(dates.contains(now.addingTimeInterval(12 * 60 + 1)))
+        XCTAssertFalse(dates.contains(now.addingTimeInterval(15 * 60)))
+        XCTAssertEqual(dates.last, now.addingTimeInterval(3 * 3600))
+    }
+    func testProgressRefreshesOnlyTrackTheSelectedAccounts() {
+        var database = database()
+        database.accounts["#A"]!.upgrades[0].end = now.addingTimeInterval(-10)
+        database.accounts["#B"]!.upgrades[0].end = now.addingTimeInterval(4 * 3600)
+        let current = WidgetTimelineSchedule.dates(database: database, accountTag: "#A", from: now, dynamicCountdown: true)
+        let all = WidgetTimelineSchedule.dates(database: database, accountTag: nil, from: now, dynamicCountdown: true)
+        XCTAssertFalse(current.contains(now.addingTimeInterval(5 * 60)))
+        XCTAssertTrue(all.contains(now.addingTimeInterval(5 * 60)))
+        XCTAssertEqual(current.last, now.addingTimeInterval(3 * 3600))
+    }
     func testDenseTimelineRetainsNearestCompletionsBeforeReload() {
         var database = Database()
         database.accounts["#A"] = account(categories: Array(repeating: .builder, count: 40))
         let dates = WidgetTimelineSchedule.dates(database: database, accountTag: "#A", from: now, dynamicCountdown: true)
         XCTAssertEqual(dates.count, 16)
-        XCTAssertEqual(Array(dates.dropFirst()), (1...15).map { now.addingTimeInterval(Double($0 * 60 + 1)) })
+        XCTAssertEqual(Set(dates).count, dates.count)
+        XCTAssertEqual(dates, dates.sorted())
+        let reloadDate = dates.last!
+        let completions = database.accounts["#A"]!.upgrades.map { $0.end.addingTimeInterval(1) }
+        for completion in completions where completion <= reloadDate {
+            XCTAssertTrue(dates.contains(completion), "Do not skip a completion before the next reload")
+        }
+        let continued = WidgetTimelineSchedule.dates(database: database, accountTag: "#A", from: reloadDate, dynamicCountdown: true)
+        XCTAssertTrue(continued.contains(completions.first { $0 > reloadDate }!))
     }
     func testLegacyTimelineStillUpdatesStaticCountdownEachMinute() {
         let dates = WidgetTimelineSchedule.dates(database: Database(), accountTag: nil, from: now, dynamicCountdown: false)

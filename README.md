@@ -4,11 +4,11 @@
 
 应用根据你在游戏中复制的「数据导出」工作。日常升级提醒无需填写 API 密钥，也无需保持应用在前台运行。
 
-**当前版本：1.5.1 · 支持 iOS / iPadOS 17 及以上**
+**当前版本：1.5.2 · 支持 iOS / iPadOS 17 及以上**
 
-本版修复首页下拉刷新时可能出现的错误提示，并优化了 UI。
+本版改善桌面小组件百分比和进度条更新延迟，并在打开 App 或返回桌面时主动请求刷新。
 
-[下载 SideStore 安装包](https://github.com/sssoraxy/coc-notification/releases/download/v1.5.1/VillageTracker-1.5.1-SideStore.ipa) · [校验文件](https://github.com/sssoraxy/coc-notification/releases/download/v1.5.1/SHA256SUMS.txt) · [全部版本](https://github.com/sssoraxy/coc-notification/releases) · [反馈问题](https://github.com/sssoraxy/coc-notification/issues)
+[下载 SideStore 安装包](https://github.com/sssoraxy/coc-notification/releases/download/v1.5.2/VillageTracker-1.5.2-SideStore.ipa) · [校验文件](https://github.com/sssoraxy/coc-notification/releases/download/v1.5.2/SHA256SUMS.txt) · [全部版本](https://github.com/sssoraxy/coc-notification/releases) · [反馈问题](https://github.com/sssoraxy/coc-notification/issues)
 
 ## 可以做什么
 
@@ -26,7 +26,7 @@
 
 ### 使用 SideStore 自签
 
-1. 从 [Releases](https://github.com/sssoraxy/coc-notification/releases) 下载 `VillageTracker-1.5.1-SideStore.ipa`，保存到 iPhone 的「文件」中。
+1. 从 [Releases](https://github.com/sssoraxy/coc-notification/releases) 下载 `VillageTracker-1.5.2-SideStore.ipa`，保存到 iPhone 的「文件」中。
 2. 打开已配置好的 SideStore，使用添加应用的入口选择 IPA，并按 SideStore 的要求完成签名安装。
 3. 如果询问是否保留应用扩展，选择保留，桌面小组件需要该扩展。
 4. 第一次打开应用时，允许通知；在「设置」中点击「5 秒后发送测试通知」，随后返回桌面或锁屏检查。
@@ -111,7 +111,7 @@ IPA 需要用你自己的签名安装。免费 Apple ID 通常需要每 7 天续
 
 预览图用于展示布局，实际显示项目数随设备尺寸和当前升级变化。小尺寸卡片优先展示最近完成的升级，不包含中、大尺寸的完整分类加成列表。
 
-iOS 18 及以上使用系统动态倒计时，个位数补零为 `09`、`08`，单位归零时保留 `00`。数字前的减号表示倒计时方向。iOS 17 的小组件更新频率受系统调度限制。进度条、完成项目移除和数据同步也由系统安排刷新。
+iOS 18 及以上使用系统动态倒计时，个位数补零为 `09`、`08`，单位归零时保留 `00`。数字前的减号表示倒计时方向。有升级进行时，小组件按每 5 分钟安排百分比和进度条更新；打开 App 或切回桌面也会请求刷新。实际刷新时间由 iOS 调度，可能延后，无法保证与 App 实时同步。升级完成、加成和冷却结束会另外安排更新；iOS 17 的静态倒计时也受系统调度限制。
 
 ## 通知与冷却提醒
 
@@ -178,6 +178,11 @@ App 内时光钟楼、建筑学徒和研究助手的冷却只显示小时、分�
 本仓库的预览和测试使用虚构数据，不包含真实村庄导出、个人签名证书、设备描述文件或运行诊断。反馈问题时，请遮盖玩家标签、设备信息和密钥。
 
 ## 版本更新
+
+**1.5.2（2026-12-07）**
+
+- 改善桌面小组件百分比和进度条更新延迟，升级进行时每 5 分钟安排一次进度更新。
+- 打开 App 或返回桌面时主动请求刷新小组件，无需等待网络查询完成。
 
 **1.5.1（2026-12-07）**
 
