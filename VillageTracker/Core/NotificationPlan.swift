@@ -21,7 +21,8 @@ enum NotificationPlan {
         for account in database.orderedAccounts {
             // Only combine upgrades that finish in the same second. Never delay an earlier
             // completion until the end of a one-minute bucket.
-            let groups = Dictionary(grouping: account.active(at: now)) { Int64(ceil($0.end.timeIntervalSince1970)) }
+            let activeUpgrades = account.active(at: now).filter { account.notifications.allows(upgrade: $0) }
+            let groups = Dictionary(grouping: activeUpgrades) { Int64(ceil($0.end.timeIntervalSince1970)) }
             for (second, items) in groups {
                 let sorted = items.sorted { $0.id < $1.id }
                 let date = Date(timeIntervalSince1970: Double(second))
@@ -38,7 +39,7 @@ enum NotificationPlan {
                     title: "\(account.name)：" + (sorted.count == 1 ? "\(sorted[0].name) 升级完成" : "\(sorted.count) 项升级完成"),
                     body: body, accountTag: account.tag, upgradeID: sorted.first?.id))
             }
-            for cooldown in account.cooldowns where cooldown.effectiveReadyAt > now {
+            for cooldown in account.cooldowns where cooldown.effectiveReadyAt > now && account.notifications.allows(cooldown: cooldown.kind) {
                 let second = Int64(ceil(cooldown.effectiveReadyAt.timeIntervalSince1970))
                 plan.append(PlannedNotification(id: "\(prefix)cooldown|\(account.tag)|\(cooldown.kind.rawValue)|\(second)",
                     date: Date(timeIntervalSince1970: Double(second)), title: "\(account.name)：\(cooldown.kind.title) 已就绪",

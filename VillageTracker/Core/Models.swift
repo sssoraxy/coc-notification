@@ -149,6 +149,30 @@ struct Clan: Codable, Equatable {
     var name: String
 }
 
+struct AccountNotificationSettings: Codable, Equatable {
+    var helperCooldowns = true
+    var clockTowerCooldown = true
+    var builderBaseUpgrades = true
+
+    func allows(upgrade: Upgrade) -> Bool {
+        switch upgrade.category {
+        case .bb, .starlab: return builderBaseUpgrades
+        case .builder, .lab, .pets, .other: return true
+        }
+    }
+
+    func allows(cooldown: CooldownKind) -> Bool {
+        switch cooldown {
+        case .apprentice, .assistant: return helperCooldowns
+        case .clockTower: return clockTowerCooldown
+        }
+    }
+
+    var hasMutedOption: Bool {
+        !helperCooldowns || !clockTowerCooldown || !builderBaseUpgrades
+    }
+}
+
 struct Account: Codable, Identifiable, Equatable {
     var tag: String
     var name: String
@@ -172,7 +196,9 @@ struct Account: Codable, Identifiable, Equatable {
     var gameName: String?
     var clanChecked: Date?
     var networkError: String?
+    var notificationSettings: AccountNotificationSettings?
     var id: String { tag }
+    var notifications: AccountNotificationSettings { notificationSettings ?? AccountNotificationSettings() }
     var detectedBuilders: Int { huts + (bobUnlocked == true ? 1 : 0) }
     var builderCount: Int { customBuilders ?? detectedBuilders }
     func active(at date: Date) -> [Upgrade] { upgrades.filter { $0.end > date }.sorted { $0.end < $1.end } }

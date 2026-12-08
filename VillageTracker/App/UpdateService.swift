@@ -15,7 +15,7 @@ final class UpdateService: ObservableObject {
 
     init(defaults: UserDefaults = .standard, client: ReleaseUpdateClient = ReleaseUpdateClient()) {
         self.defaults = defaults; self.client = client
-        current = ReleaseVersion(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.5.3")!
+        current = ReleaseVersion(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.5.4")!
         latest = defaults.string(forKey: "release.latestVersion").flatMap(ReleaseVersion.init)
         checkedAt = defaults.object(forKey: "release.checkedAt") as? Date
     }

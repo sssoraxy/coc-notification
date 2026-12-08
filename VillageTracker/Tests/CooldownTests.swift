@@ -164,4 +164,84 @@ final class CooldownTests: XCTestCase {
             }
         }
     }
+    func testAccountNotificationSettingsDefaultsAndOldJSONCompatibility() throws {
+        let account = try snapshot()
+        XCTAssertTrue(account.notifications.helperCooldowns)
+        XCTAssertTrue(account.notifications.clockTowerCooldown)
+        XCTAssertTrue(account.notifications.builderBaseUpgrades)
+        XCTAssertFalse(account.notifications.hasMutedOption)
+
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(account)) as! [String: Any]
+        json.removeValue(forKey: "notificationSettings")
+        let restored = try JSONDecoder().decode(Account.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertNil(restored.notificationSettings)
+        XCTAssertEqual(restored.notifications, AccountNotificationSettings())
+    }
+    func testHelperCooldownToggleMutesBothApprenticeAndAssistant() throws {
+        var account = try snapshot()
+        account.notificationSettings = AccountNotificationSettings(helperCooldowns: false, clockTowerCooldown: true, builderBaseUpgrades: true)
+        var database = Database()
+        database.accounts[account.tag] = account
+
+        let plan = NotificationPlan.all(database: database, now: now)
+        XCTAssertEqual(plan.compactMap(\.cooldown), [.clockTower])
+        XCTAssertTrue(account.notifications.hasMutedOption)
+    }
+    func testClockTowerToggleMutesOnlyClockTower() throws {
+        var account = try snapshot()
+        account.notificationSettings = AccountNotificationSettings(helperCooldowns: true, clockTowerCooldown: false, builderBaseUpgrades: true)
+        var database = Database()
+        database.accounts[account.tag] = account
+
+        let plan = NotificationPlan.all(database: database, now: now)
+        XCTAssertEqual(plan.compactMap(\.cooldown), [.apprentice, .assistant])
+    }
+    func testBuilderBaseToggleMutesBBAndStarLabWithoutAffectingHomeVillage() throws {
+        var account = try ExportParser.parse("""
+        {"tag":"#MIXED","timestamp":1800000000,
+        "buildings":[{"data":1000008,"lvl":10,"timer":3600}],
+        "buildings2":[{"data":1000044,"lvl":5,"timer":3600}],
+        "units2":[{"data":4000031,"lvl":8,"timer":7200}]}
+        """, now: now)
+        var database = Database()
+        database.accounts[account.tag] = account
+
+        let allPlan = NotificationPlan.all(database: database, now: now)
+        XCTAssertEqual(allPlan.count, 2)
+        XCTAssertTrue(allPlan[0].title.contains("2 项升级完成"))
+
+        account.notificationSettings = AccountNotificationSettings(helperCooldowns: true, clockTowerCooldown: true, builderBaseUpgrades: false)
+        database.accounts[account.tag] = account
+
+        let filteredPlan = NotificationPlan.all(database: database, now: now)
+        XCTAssertEqual(filteredPlan.count, 1)
+        XCTAssertEqual(filteredPlan[0].date, now.addingTimeInterval(3600))
+        XCTAssertFalse(filteredPlan[0].title.contains("2 项"))
+        XCTAssertFalse(NotificationPlan.stillValid(allPlan[1].id, fireTime: allPlan[1].date.timeIntervalSince1970, database: database))
+    }
+    func testMergePreservesAccountNotificationSettingsAndKeepsAccountsIsolated() throws {
+        var database = Database()
+        var first = try snapshot()
+        first.notificationSettings = AccountNotificationSettings(helperCooldowns: false, clockTowerCooldown: false, builderBaseUpgrades: false)
+        ExportParser.merge(first, into: &database)
+
+        let newer = try ExportParser.parse("""
+        {"tag":"#COOLDOWN","timestamp":1800000060,"buildings":[],
+        "buildings2":[{"data":1000039,"lvl":8}],
+        "boosts":{"clocktower_cooldown":7200},"helpers":[{"data":93000000,"lvl":8,"helper_cooldown":300},{"data":93000001,"lvl":4,"helper_cooldown":600}]}
+        """, now: now.addingTimeInterval(60))
+        XCTAssertTrue(ExportParser.merge(newer, into: &database))
+        XCTAssertEqual(database.accounts["#COOLDOWN"]?.notificationSettings, first.notificationSettings)
+
+        let second = try ExportParser.parse("""
+        {"tag":"#OTHER","timestamp":1800000060,"buildings":[],
+        "buildings2":[{"data":1000039,"lvl":8}],
+        "boosts":{"clocktower_cooldown":7200},"helpers":[{"data":93000000,"lvl":8,"helper_cooldown":300}]}
+        """, now: now.addingTimeInterval(60))
+        ExportParser.merge(second, into: &database)
+
+        let plan = NotificationPlan.all(database: database, now: now.addingTimeInterval(60))
+        XCTAssertTrue(plan.allSatisfy { $0.accountTag == "#OTHER" })
+        XCTAssertEqual(plan.compactMap(\.cooldown), [.apprentice, .clockTower])
+    }
 }

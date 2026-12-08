@@ -104,6 +104,7 @@ enum ExportParser {
             account.customBuilders = previous.customBuilders
             account.extraBuilderSlots = previous.extraBuilderSlots
             account.extraResearchSlots = previous.extraResearchSlots
+            account.notificationSettings = previous.notificationSettings
             // Unlocking B.O.B. is permanent, even if a later partial export omits its hut.
             if previous.bobUnlocked == true { account.bobUnlocked = true }
             account.clan = previous.clan

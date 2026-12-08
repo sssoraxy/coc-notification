@@ -27,6 +27,7 @@ struct DashboardView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.colorScheme) private var colorScheme
     @State private var managing: Account?
+    @State private var managingNotifications: Account?
     @State private var simulations: [String: BoostSimulation] = [:]
     var body: some View {
         TimelineView(DashboardTimelineSchedule(accounts: model.visibleAccounts)) { context in
@@ -47,6 +48,11 @@ struct DashboardView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .sheet(item: $managing) { AccountSettingsView(tag: $0.tag) }
+        .sheet(item: $managingNotifications) {
+            AccountNotificationSettingsView(tag: $0.tag)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
         .onChange(of: model.database.accounts) { _, accounts in
             simulations = simulations.filter { tag, simulation in
                 accounts[tag].map { simulation.matches($0) } ?? false
@@ -117,26 +123,37 @@ struct DashboardView: View {
         let preview = simulation?.preview ?? account
         let predicted = Dictionary(uniqueKeysWithValues: preview.upgrades.map { ($0.id, $0.end) })
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 ThemeEmblem(theme: model.theme, size: 25, adaptive: true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(account.name).font(.system(size: 16, weight: .bold, design: model.theme.fontDesign))
+                    Text(account.name)
+                        .font(.system(size: 16, weight: .bold, design: model.theme.fontDesign))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     Text("\(account.tag) · \(account.lastExport.formatted(.relative(presentation: .numeric)))同步")
                         .font(.system(size: 9)).foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-                Spacer()
+                Spacer(minLength: 4)
+                Button { managingNotifications = account } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: account.notifications.hasMutedOption ? "bell.slash" : "bell")
+                        Text("管理通知")
+                    }.font(.system(size: 11, weight: .semibold))
+                }.buttonStyle(.bordered).controlSize(.small).fixedSize()
+                    .accessibilityIdentifier("manageNotifications-\(account.tag)")
                 Button { Task { await model.importClipboard(for: account.tag) } } label: {
                     HStack(spacing: 4) {
                         if model.syncingTag == account.tag { ProgressView().controlSize(.mini) }
                         else { Image(systemName: "arrow.triangle.2.circlepath") }
                         Text("同步")
                     }.font(.system(size: 11, weight: .semibold))
-                }.buttonStyle(.bordered).controlSize(.small).disabled(model.isImporting)
+                }.buttonStyle(.bordered).controlSize(.small).fixedSize().disabled(model.isImporting)
                     .accessibilityIdentifier("syncVillage-\(account.tag)")
                 Menu {
                     Button("管理账号", systemImage: "person.crop.circle") { managing = account }
                     Button("打开游戏", systemImage: "arrow.up.right.square") { model.openGame() }
-                } label: { Image(systemName: "ellipsis").frame(width: 24, height: 28).foregroundStyle(.secondary) }
+                } label: { Image(systemName: "ellipsis").frame(width: 22, height: 28).foregroundStyle(.secondary) }
                     .accessibilityIdentifier("villageActions-\(account.tag)")
             }
             let items = account.active(at: date)
@@ -363,6 +380,9 @@ struct UpgradeDetailView: View {
         if item.end <= Date() { return "已到完成时间" }
         if !model.notifications.allowed { return "尚未授权" }
         if !model.database.settings.notificationsEnabled { return "已暂停" }
+        if let account = model.database.accounts[selection.tag], !account.notifications.allows(upgrade: item) {
+            return "已在管理通知中关闭夜世界提醒"
+        }
         if model.database.settings.notificationQuietHours.contains(item.end) { return "完成时间在免打扰时段，不发送通知" }
         let scheduled = NotificationPlan.next(database: model.database, now: Date()).contains { $0.accountTag == selection.tag && abs($0.date.timeIntervalSince(item.end)) < 1 }
         return scheduled && model.notifications.error == nil ? "已安排系统提醒" : "等待排程，请检查通知状态"

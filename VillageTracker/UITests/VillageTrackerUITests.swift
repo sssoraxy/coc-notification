@@ -430,6 +430,50 @@ final class VillageTrackerUITests: XCTestCase {
         screenshot("05-首页-恢复跟随系统")
     }
 
+    func testAccountNotificationManagement() throws {
+        app.launchArguments = ["--ui-testing", "--ui-preview", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+
+        let manageButton = app.buttons["manageNotifications-#DEMO0001"]
+        let syncButton = app.buttons["syncVillage-#DEMO0001"]
+        XCTAssertTrue(manageButton.waitForExistence(timeout: 20))
+        XCTAssertTrue(syncButton.exists)
+        screenshot("01-首页-管理通知按钮")
+
+        manageButton.tap()
+        let helperToggle = app.switches["toggleHelperCooldowns"]
+        let clockToggle = app.switches["toggleClockTowerCooldown"]
+        let bbToggle = app.switches["toggleBuilderBaseUpgrades"]
+        XCTAssertTrue(helperToggle.waitForExistence(timeout: 10))
+        XCTAssertTrue(clockToggle.exists)
+        XCTAssertTrue(bbToggle.exists)
+        XCTAssertEqual(helperToggle.value as? String, "1")
+        XCTAssertEqual(clockToggle.value as? String, "1")
+        XCTAssertEqual(bbToggle.value as? String, "1")
+        screenshot("02-管理通知弹窗-默认全开")
+
+        helperToggle.switches.firstMatch.tap()
+        bbToggle.switches.firstMatch.tap()
+        XCTAssertTrue(waitFor(NSPredicate(format: "value == '0'"), element: helperToggle))
+        XCTAssertTrue(waitFor(NSPredicate(format: "value == '0'"), element: bbToggle))
+        XCTAssertEqual(clockToggle.value as? String, "1")
+        screenshot("03-管理通知弹窗-自定义开关")
+
+        app.buttons["完成"].tap()
+        XCTAssertTrue(waitFor(NSPredicate(format: "exists == false"), element: helperToggle))
+        screenshot("04-首页-部分通知已关闭")
+
+        app.terminate()
+        app.launchArguments.insert("--keep-preview-data", at: 2)
+        app.launch()
+        XCTAssertTrue(app.buttons["manageNotifications-#DEMO0001"].waitForExistence(timeout: 20))
+        app.buttons["manageNotifications-#DEMO0001"].tap()
+        XCTAssertTrue(app.switches["toggleHelperCooldowns"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.switches["toggleHelperCooldowns"].value as? String, "0")
+        XCTAssertEqual(app.switches["toggleClockTowerCooldown"].value as? String, "1")
+        XCTAssertEqual(app.switches["toggleBuilderBaseUpgrades"].value as? String, "0")
+    }
+
     private func dismissSystemAlert() {
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
         if alert.exists {

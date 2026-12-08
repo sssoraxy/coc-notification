@@ -219,6 +219,81 @@ struct AccountSettingsView: View {
     }
 }
 
+struct AccountNotificationSettingsView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    let tag: String
+
+    private var account: Account? { model.database.accounts[tag] }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if !model.database.settings.notificationsEnabled {
+                    Section {
+                        Label("全局「升级完成提醒」已暂停，重新开启后以下设置才会发送通知。", systemImage: "bell.slash")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
+                }
+                Section {
+                    Toggle(isOn: toggleBinding(\.helperCooldowns)) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("研究与学徒助手冷却消息")
+                            Text("同时控制建筑学徒与研究助手的冷却结束提醒")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }.accessibilityIdentifier("toggleHelperCooldowns")
+                    Toggle(isOn: toggleBinding(\.clockTowerCooldown)) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("时光钟楼冷却消息")
+                            Text("夜世界时光钟楼冷却结束时提醒")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }.accessibilityIdentifier("toggleClockTowerCooldown")
+                    Toggle(isOn: toggleBinding(\.builderBaseUpgrades)) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("夜世界升级完成消息")
+                            Text("控制建筑大师基地与星空实验室的升级完成提醒")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }.accessibilityIdentifier("toggleBuilderBaseUpgrades")
+                } header: {
+                    if let account {
+                        Text("\(account.name) · \(account.tag)")
+                    }
+                } footer: {
+                    Text("主世界的建筑、英雄、实验室与战宠升级完成提醒保持开启。修改后将立即重新同步本地通知。")
+                }
+            }
+            .navigationTitle("管理通知")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func toggleBinding(_ keyPath: WritableKeyPath<AccountNotificationSettings, Bool>) -> Binding<Bool> {
+        Binding(
+            get: { account?.notifications[keyPath: keyPath] ?? true },
+            set: { value in
+                Task {
+                    await model.mutate { database in
+                        guard var target = database.accounts[tag] else { return }
+                        var settings = target.notifications
+                        settings[keyPath: keyPath] = value
+                        target.notificationSettings = settings
+                        database.accounts[tag] = target
+                    }
+                }
+            }
+        )
+    }
+}
+
 struct WarsView: View {
     @EnvironmentObject private var model: AppModel
     var body: some View {
