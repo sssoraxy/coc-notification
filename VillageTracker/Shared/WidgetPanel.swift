@@ -1,5 +1,12 @@
 import SwiftUI
 import WidgetKit
+#if canImport(UIKit)
+import UIKit
+private typealias WidgetPlatformFont = UIFont
+#else
+import AppKit
+private typealias WidgetPlatformFont = NSFont
+#endif
 
 struct WidgetPanel: View {
     let database: Database
@@ -13,8 +20,7 @@ struct WidgetPanel: View {
         accountTag.flatMap { database.accounts[$0] }.map { [$0] } ?? database.orderedAccounts
     }
     private var items: [WidgetUpgradeItem] {
-        accounts.flatMap { account in account.active(at: date).map { WidgetUpgradeItem(account: account, upgrade: $0) } }
-            .sorted { $0.upgrade.end < $1.upgrade.end }
+        WidgetListPlan.items(accounts: accounts, at: date)
     }
     private var singleAccount: Account? { accounts.count == 1 ? accounts.first : nil }
     private var cooldowns: [Cooldown] { singleAccount?.cooldowns ?? [] }
@@ -27,7 +33,8 @@ struct WidgetPanel: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let sections = plan(height: geometry.size.height)
+            let headers = headerLayouts(width: max(0, geometry.size.width - padding * 2))
+            let sections = plan(height: geometry.size.height, headers: headers)
             VStack(alignment: .leading, spacing: family == .systemSmall ? 7 : 5) {
                 header
                 if accounts.isEmpty {
@@ -43,7 +50,7 @@ struct WidgetPanel: View {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(sections) { section in
                             VStack(alignment: .leading, spacing: 2.5) {
-                                sectionHeader(section)
+                                if let layout = headers[section.category] { sectionHeader(section, layout: layout) }
                                 if style == .grid {
                                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 5) {
                                         ForEach(section.items) { tile($0) }
@@ -64,7 +71,7 @@ struct WidgetPanel: View {
         }.foregroundStyle(theme.foreground)
     }
 
-    private func plan(height: CGFloat) -> [WidgetUpgradeSection] {
+    private func plan(height: CGFloat, headers: [UpgradeCategory: WidgetSectionHeaderLayout]) -> [WidgetUpgradeSection] {
         let large = family == .systemLarge
         let cooldownHeight: CGFloat = large && !cooldowns.isEmpty ? 35 : 0
         let warHeight: CGFloat = large && war != nil ? 19 : 0
@@ -72,9 +79,8 @@ struct WidgetPanel: View {
         let availableHeight = max(0, Double(height - reserve))
         return WidgetListPlan.sections(accounts: accounts, at: date, availableHeight: availableHeight,
                                        maximumRows: style == .grid ? 8 : 11,
-                                       sectionExtraHeights: Dictionary(uniqueKeysWithValues: UpgradeCategory.allCases.map {
-                                           ($0, Double(boostRowCount(for: $0)) * 11.5)
-                                       }), rowHeight: style == .grid ? 41 : Double(theme.widgetRowHeight + 2.5),
+                                       sectionExtraHeights: headers.mapValues(\.extraHeight),
+                                       rowHeight: style == .grid ? 41 : Double(theme.widgetRowHeight + 2.5),
                                        sectionHeight: style == .grid ? 13.5 : 16, columns: style == .grid ? 2 : 1)
     }
 
@@ -112,60 +118,108 @@ struct WidgetPanel: View {
         if minutes < 1440 { return "\(minutes / 60) 小时前" }
         return "\(minutes / 1440) 天前" }
 
-    private func sectionHeader(_ section: WidgetUpgradeSection) -> some View {
+    private func sectionHeader(_ section: WidgetUpgradeSection, layout: WidgetSectionHeaderLayout) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 5) {
-                if theme == .graphite {
-                    Rectangle().fill(theme.accent).frame(width: 3, height: 8)
-                } else if theme == .royal {
-                    Rectangle().fill(theme.accent).frame(width: 4, height: 4).rotationEffect(.degrees(45))
+            HStack(spacing: 0) {
+                HStack(spacing: 5) {
+                    if theme == .graphite {
+                        Rectangle().fill(theme.accent).frame(width: 3, height: 8)
+                    } else if theme == .royal {
+                        Rectangle().fill(theme.accent).frame(width: 4, height: 4).rotationEffect(.degrees(45))
+                    }
+                    Text(section.category.title).font(.system(size: 9.5, weight: .bold, design: theme.fontDesign))
+                        .foregroundStyle(theme.color(for: section.category)).fixedSize()
+                    ForEach(layout.rows[0], id: \.self) { index in
+                        boostLabel(layout.boosts[index], width: layout.width)
+                    }
                 }
-                Text(section.category.title).font(.system(size: 9.5, weight: .bold, design: theme.fontDesign)).foregroundStyle(theme.color(for: section.category))
-                Spacer(minLength: 1)
-                if section.category == .builder || section.category == .lab {
-                    let slots = accounts.map { $0.workSlots(for: section.category, at: date) }
-                    let total = slots.reduce(0) { $0 + $1.total }
-                    let free = slots.reduce(0) { $0 + $1.free }
-                    Text("空闲 \(free)/\(total)")
+                Spacer(minLength: 0)
+                if let slots = layout.slots {
+                    Text(slots)
                         .font(.system(size: 8.5, design: theme.fontDesign)).foregroundStyle(theme.secondaryForeground)
+                        .fixedSize().padding(.leading, 5)
                 }
             }.frame(height: 12)
-            let boosts = sectionBoosts(section.category)
-            if accounts.count == 1 && boosts.count == 2 {
-                HStack(spacing: 8) {
-                    ForEach(boosts) { boost in
-                        HStack(spacing: 3) {
-                            Text(boost.title).lineLimit(1)
-                            CountdownText(end: boost.end, finishedText: "已结束", date: date, widget: !preview, showsDays: false)
+            ForEach(Array(layout.rows.indices.dropFirst()), id: \.self) { row in
+                HStack(spacing: 0) {
+                    HStack(spacing: 5) {
+                        ForEach(layout.rows[row], id: \.self) { index in
+                            boostLabel(layout.boosts[index], width: layout.width)
                         }
                     }
                     Spacer(minLength: 0)
-                }.font(.system(size: 8.5, weight: .medium)).foregroundStyle(theme.boostColor).frame(height: 10.5)
-            } else {
-                ForEach(boosts) { boost in
-                    HStack(spacing: 4) {
-                        Text(boost.title).lineLimit(1).minimumScaleFactor(0.75)
-                        CountdownText(end: boost.end, finishedText: "已结束", date: date, widget: !preview, showsDays: false)
-                        Spacer(minLength: 0)
-                    }.font(.system(size: 8.5, weight: .medium)).foregroundStyle(theme.boostColor).frame(height: 10.5)
+                }.frame(height: 10.5)
+            }
+        }
+    }
+
+    private func boostLabel(_ label: WidgetBoostLabel, width: CGFloat) -> some View {
+        HStack(spacing: 3) {
+            if let accountName = label.accountName {
+                Text(accountName + " ·").lineLimit(1).layoutPriority(-1)
+            }
+            Text(label.boost.title).fixedSize()
+            CountdownText(end: label.boost.end, finishedText: "已结束", date: date, widget: !preview,
+                          showsDays: false, widgetPreview: preview)
+                .frame(width: label.countdownWidth, alignment: .leading)
+        }.font(.system(size: 8.5, weight: .medium)).foregroundStyle(theme.boostColor)
+            .frame(width: min(width, label.width), alignment: .leading)
+    }
+
+    private func headerLayouts(width: CGFloat) -> [UpgradeCategory: WidgetSectionHeaderLayout] {
+        Dictionary(uniqueKeysWithValues: UpgradeCategory.allCases.map { category in
+            let boosts = accounts.flatMap { account in
+                account.activeBoosts(for: category, at: date).map { boost in
+                    let fallback = DisplayTime.remaining(until: boost.end, now: date, showsDays: false)
+                    var countdownWidth = textWidth(fallback, size: 8.5, weight: .medium, digits: true)
+                    if #available(iOS 18.0, macOS 15.0, *) {
+                        let dynamic = CountdownFormat.units(showsDays: false).format(.seconds(date.timeIntervalSince(boost.end)))
+                        countdownWidth = max(countdownWidth, textWidth(dynamic, size: 8.5, weight: .medium, digits: true))
+                    }
+                    // Use the wider system/static timer so live ticks never change wrapping.
+                    countdownWidth += 2
+                    let accountName = accounts.count > 1 ? account.name : nil
+                    let accountWidth = accountName.map { textWidth($0 + " ·", size: 8.5, weight: .medium) + 3 } ?? 0
+                    return WidgetBoostLabel(boost: boost, accountName: accountName, countdownWidth: countdownWidth,
+                        width: accountWidth + textWidth(boost.title, size: 8.5, weight: .medium) + 3 + countdownWidth)
                 }
             }
-        }
+            var slots: String?
+            if category == .builder || category == .lab {
+                let workforce = accounts.map { $0.workSlots(for: category, at: date) }
+                slots = "空闲 \(workforce.reduce(0) { $0 + $1.free })/\(workforce.reduce(0) { $0 + $1.total })"
+            }
+            let markerWidth: CGFloat = theme == .graphite ? 8 : theme == .royal ? 9 : 0
+            let headingWidth = textWidth(category.title, size: 9.5, weight: .bold, themed: true) + markerWidth
+            let trailingWidth = slots.map { textWidth($0, size: 8.5, weight: .regular, themed: true) } ?? 0
+            let researchPair = category == .lab && accounts.contains { $0.activeBoosts(for: .lab, at: date).count > 1 }
+            let rows = WidgetHeaderPlan.rows(width: Double(width), headingWidth: Double(headingWidth),
+                trailingWidth: Double(trailingWidth), itemWidths: boosts.map { Double($0.width) },
+                startBelowHeading: researchPair)
+            return (category, WidgetSectionHeaderLayout(boosts: boosts, rows: rows, slots: slots, width: width))
+        })
     }
 
-    private func boostRowCount(for category: UpgradeCategory) -> Int {
-        let count = sectionBoosts(category).count
-        return accounts.count == 1 && count == 2 ? 1 : count
-    }
-
-    private func sectionBoosts(_ category: UpgradeCategory) -> [ActiveBoost] {
-        accounts.flatMap { account in
-            account.activeBoosts(for: category, at: date).map { boost in
-                var boost = boost
-                if accounts.count > 1 { boost.title = account.name + " · " + boost.title }
-                return boost
+    private func textWidth(_ text: String, size: CGFloat, weight: WidgetPlatformFont.Weight,
+                           themed: Bool = false, digits: Bool = false) -> CGFloat {
+        var font = digits ? WidgetPlatformFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
+                          : WidgetPlatformFont.systemFont(ofSize: size, weight: weight)
+        if themed {
+            let descriptor = switch theme {
+            case .royal: font.fontDescriptor.withDesign(.serif)
+            case .graphite: font.fontDescriptor.withDesign(.monospaced)
+            case .elixir, .glass: font.fontDescriptor.withDesign(.rounded)
+            default: font.fontDescriptor
+            }
+            if let descriptor {
+                #if canImport(UIKit)
+                font = WidgetPlatformFont(descriptor: descriptor, size: size)
+                #else
+                font = WidgetPlatformFont(descriptor: descriptor, size: size) ?? font
+                #endif
             }
         }
+        return ceil((text as NSString).size(withAttributes: [.font: font]).width)
     }
 
     private func row(_ pair: WidgetUpgradeItem) -> some View {
@@ -181,7 +235,7 @@ struct WidgetPanel: View {
                 Text((accounts.count > 1 ? pair.account.name + " · " : "") + item.name + (item.supercharge ? " · 充能" : " → \(item.targetLevel)"))
                     .font(.system(size: 11, weight: .semibold, design: theme.fontDesign)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 percent(item, color: color)
-                CountdownText(end: item.end, date: date, widget: !preview)
+                CountdownText(end: item.end, date: date, widget: !preview, widgetPreview: preview)
                     .font(.system(size: 10, weight: .semibold)).multilineTextAlignment(.trailing)
                     .frame(width: 136, alignment: .trailing)
             }.foregroundStyle(theme.rowForeground).padding(.horizontal, 7).padding(.bottom, 3).frame(height: theme.widgetRowHeight)
@@ -201,7 +255,7 @@ struct WidgetPanel: View {
                     Spacer(minLength: 0)
                     percent(item, color: color)
                 }
-                CountdownText(end: item.end, date: date, widget: !preview).font(.system(size: 8.5, weight: .medium))
+                CountdownText(end: item.end, date: date, widget: !preview, widgetPreview: preview).font(.system(size: 8.5, weight: .medium))
             }.foregroundStyle(theme.rowForeground).padding(5.5).frame(maxWidth: .infinity, alignment: .leading)
                 .background { ThemeSurface(theme: theme) }
                 .overlay(alignment: .bottom) { rowProgress(item, color: color) }.clipShape(ThemePanelShape(theme: theme))
@@ -243,7 +297,7 @@ struct WidgetPanel: View {
                             Spacer(minLength: 0)
                             percent(pair.upgrade, color: progressColor(pair.upgrade))
                         }
-                        CountdownText(end: pair.upgrade.end, date: date, widget: !preview)
+                        CountdownText(end: pair.upgrade.end, date: date, widget: !preview, widgetPreview: preview)
                             .font(.system(size: 9.5, weight: .medium)).foregroundStyle(theme.accent)
                         rowProgress(pair.upgrade, color: progressColor(pair.upgrade))
                     }
@@ -274,7 +328,7 @@ struct WidgetPanel: View {
                             Image(systemName: cooldown.kind.symbol).frame(width: 10)
                             Text(cooldown.kind.title).lineLimit(1)
                             Spacer(minLength: 1)
-                            CountdownText(end: cooldown.effectiveReadyAt, finishedText: "已就绪", date: date, widget: !preview, showsDays: false)
+                            CountdownText(end: cooldown.effectiveReadyAt, finishedText: "已就绪", date: date, widget: !preview, showsDays: false, widgetPreview: preview)
                         }.font(.system(size: 8, weight: .medium))
                             .foregroundStyle(cooldown.effectiveReadyAt > date ? theme.accent : theme.readyColor)
                     }
@@ -288,7 +342,7 @@ struct WidgetPanel: View {
                                 Text(cooldown.availableAt > date ? cooldown.kind.title + " · 升级中" : cooldown.kind.title)
                                     .font(.system(size: 8.5, weight: .semibold)).lineLimit(1)
                             }
-                            CountdownText(end: cooldown.effectiveReadyAt, finishedText: "已就绪", date: date, widget: !preview, showsDays: false)
+                            CountdownText(end: cooldown.effectiveReadyAt, finishedText: "已就绪", date: date, widget: !preview, showsDays: false, widgetPreview: preview)
                                 .font(.system(size: 8, weight: .medium))
                         }
                         .foregroundStyle(cooldown.effectiveReadyAt > date ? theme.rowForeground : theme.readyColor)
@@ -307,7 +361,7 @@ struct WidgetPanel: View {
                 Image(systemName: "shield.lefthalf.filled")
                 Text("\(war.title) · ★ \(war.oursStars)–\(war.theirsStars)").lineLimit(1)
                 Spacer(minLength: 0)
-                CountdownText(end: war.end, date: date, widget: !preview)
+                CountdownText(end: war.end, date: date, widget: !preview, widgetPreview: preview)
             }.font(.system(size: 8, weight: .medium)).foregroundStyle(theme.accent).frame(height: 14)
         }
     }
@@ -320,6 +374,21 @@ struct WidgetPanel: View {
         }
         return cooldown.kind.title
     }
+}
+
+private struct WidgetBoostLabel {
+    let boost: ActiveBoost
+    let accountName: String?
+    let countdownWidth: CGFloat
+    let width: CGFloat
+}
+
+private struct WidgetSectionHeaderLayout {
+    let boosts: [WidgetBoostLabel]
+    let rows: [[Int]]
+    let slots: String?
+    let width: CGFloat
+    var extraHeight: Double { Double(rows.count - 1) * 11.5 }
 }
 
 enum PreviewData {

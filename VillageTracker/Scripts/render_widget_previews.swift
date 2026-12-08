@@ -68,6 +68,55 @@ struct WidgetPreviewRenderer {
             print("large-boosts: 338 × 354")
         }
 
+        var nightDB = database
+        if let tag = nightDB.settings.widgetAccountTag {
+            nightDB.accounts[tag]?.upgrades.removeAll { [.builder, .lab, .pets].contains($0.category) }
+        }
+        var reimportDB = database
+        if let tag = reimportDB.settings.widgetAccountTag, var account = reimportDB.accounts[tag] {
+            // A fresh Home Village upgrade can finish much later than every night upgrade.
+            for index in account.upgrades.indices where account.upgrades[index].category == .builder {
+                account.upgrades[index].end = date.addingTimeInterval(7 * 86400 + Double(index * 3600))
+            }
+            account.lastExport = date
+            reimportDB.accounts[tag] = account
+        }
+        var allDB = boostedDB
+        if var account = boostedDB.orderedAccounts.first {
+            account.tag = "#DEMO0002"
+            account.name = "第二座用于检查长名称换行的村庄"
+            allDB.accounts[account.tag] = account
+            allDB.settings.widgetAccountTag = nil
+        }
+        let scenarios: [(String, Database, Double, Double, ProgressStyle)] = [
+            ("narrow", database, 300, 354, .bars),
+            ("boosts-narrow", boostedDB, 300, 354, .bars),
+            ("boosts-wide", boostedDB, 390, 392, .bars),
+            ("boosts-grid", boostedDB, 338, 354, .grid),
+            ("all-accounts", allDB, 338, 354, .bars),
+            ("night-only", nightDB, 338, 354, .bars),
+            ("reimport", reimportDB, 338, 354, .bars)
+        ]
+        for (name, data, width, height, style) in scenarios {
+            try save(panel(data, at: date, width: width, height: height, style: style),
+                     to: output.appendingPathComponent("widget-\(name).png"))
+        }
+        let layoutGallery = HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("主世界完成后 · 夜世界补位").font(.system(size: 14, weight: .semibold))
+                panel(nightDB, at: date)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("导入新升级后 · 主世界优先").font(.system(size: 14, weight: .semibold))
+                panel(reimportDB, at: date)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("多项加成 · 按宽度换行").font(.system(size: 14, weight: .semibold))
+                panel(boostedDB, at: date)
+            }
+        }.padding(20).background(Color(hex: 0xF0F1F4)).foregroundStyle(Color(hex: 0x14181F))
+        try save(layoutGallery, to: output.appendingPathComponent("widget-layout-gallery.png"))
+
         for theme in AppTheme.allCases {
             let panel = WidgetPanel(database: database, accountTag: database.settings.widgetAccountTag, date: date,
                                     family: .systemLarge, theme: theme, style: .bars, preview: true)
@@ -100,6 +149,16 @@ struct WidgetPreviewRenderer {
         }.padding(24).background(Color(hex: 0xF0F1F4)).foregroundStyle(Color(hex: 0x14181F))
             .environment(\.colorScheme, .light)
         try save(gallery, to: output.appendingPathComponent("theme-gallery.png"))
+    }
+
+    @MainActor private static func panel(_ database: Database, at date: Date, width: CGFloat = 338,
+                                        height: CGFloat = 354, style: ProgressStyle = .bars) -> some View {
+        WidgetPanel(database: database, accountTag: database.settings.widgetAccountTag, date: date,
+                    family: .systemLarge, theme: .elixir, style: style, preview: true)
+            .frame(width: width, height: height)
+            .background { ThemeBackground(theme: .elixir) }
+            .clipShape(RoundedRectangle(cornerRadius: 24))
+            .environment(\.colorScheme, .dark)
     }
 
     @MainActor private static func save<Content: View>(_ view: Content, to url: URL) throws {

@@ -14,8 +14,8 @@ struct ImportVillageIntent: AppIntent {
             WidgetAccountSelection.select(parsed.tag, in: &database)
             return changed
         }
-        let report = await NotificationService.shared.synchronize()
         WidgetCenter.shared.reloadAllTimelines()
+        let report = await NotificationService.shared.synchronize()
         if !changed { return .result(dialog: "这份数据已导入，当前数据未改变。") }
         if let error = report.error { throw TrackerError.message("数据已保存，但通知排程失败：\(error)") }
         if !report.allowed { return .result(dialog: "村庄已导入。请打开COC小助手并允许通知，才能收到升级完成提醒。") }

@@ -7,9 +7,12 @@ struct CountdownText: View {
     var widget = false
     var showsDays = true
     var live = false
+    var widgetPreview = false
     var body: some View {
         Group {
-            if !widget {
+            if widgetPreview, end > date, #available(iOS 18.0, macOS 15.0, *) {
+                Text(CountdownFormat.units(showsDays: showsDays).format(.seconds(date.timeIntervalSince(end))))
+            } else if !widget {
                 if live, end > date {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         Text(DisplayTime.remaining(until: end, now: context.date, finishedText: finishedText, showsDays: showsDays))

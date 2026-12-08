@@ -34,6 +34,14 @@ final class ReleaseUpdateTests: XCTestCase {
         do { _ = try await client.latest(); XCTFail("Offline check must fail") }
         catch { XCTAssertEqual((error as? URLError)?.code, .cannotConnectToHost) }
     }
+    func testReleaseSourcesUseMigratedRepositoryAndRejectTheOldFeed() {
+        XCTAssertEqual(ReleaseUpdateClient.repository, "sssoraxy/coc-notification")
+        XCTAssertTrue(ReleaseUpdateClient.endpoints.allSatisfy { $0.absoluteString.contains("sssoraxy/coc-notification") })
+        let oldFeed = "{\"schema\":1,\"repository\":\"example/coc-notification\",\"tag\":\"v1.5.2\",\"version\":\"1.5.2\"}"
+        XCTAssertNil(ReleaseUpdateClient.decode(Data(oldFeed.utf8), github: false))
+        let release = "{\"tag_name\":\"v1.5.3\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/sssoraxy/coc-notification/releases/tag/v1.5.3\"}"
+        XCTAssertEqual(ReleaseUpdateClient.decode(Data(release.utf8), github: true), ReleaseVersion("1.5.3"))
+    }
     func testKeyIsNeverSentToPublicOrUpdateSources() async throws {
         let http = HTTPSClient { request in
             if request.url?.host == "cocproxy.royaleapi.dev" { XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer test-only-key") }

@@ -50,13 +50,107 @@ final class WidgetTests: XCTestCase {
         WidgetAccountSelection.select("#B", in: &database)
         XCTAssertEqual(NotificationPlan.next(database: database, now: now), before)
     }
-    func testDenseLargeWidgetKeepsResearchPetsAndBuilderBase() {
+    func testDenseLargeWidgetReservesResearchAndPetsThenFillsHomeBuilders() {
         let account = account(categories: Array(repeating: .builder, count: 9) + [.lab, .pets, .bb, .bb])
         let sections = WidgetListPlan.sections(accounts: [account], at: now, availableHeight: 245)
-        XCTAssertEqual(sections.map(\.category), [.builder, .lab, .pets, .bb])
+        XCTAssertEqual(sections.map(\.category), [.builder, .lab, .pets])
         XCTAssertEqual(sections.reduce(0) { $0 + $1.items.count }, 8)
         XCTAssertEqual(sections.first?.total, 9)
-        XCTAssertEqual(sections.first?.items.map(\.upgrade.id), ["item0", "item1", "item2", "item3", "item4"])
+        XCTAssertEqual(sections.first?.items.map(\.upgrade.id), ["item0", "item1", "item2", "item3", "item4", "item5"])
+    }
+    func testSoonerBuilderBaseUpgradesCannotDisplaceHomeVillage() {
+        let account = account(categories: [.bb, .starlab, .builder, .builder, .lab, .pets])
+        let compact = WidgetListPlan.sections(accounts: [account], at: now, availableHeight: 36)
+        XCTAssertEqual(compact.map(\.category), [.builder])
+        XCTAssertEqual(compact.first?.items.first?.upgrade.id, "item2")
+
+        let large = WidgetListPlan.sections(accounts: [account], at: now, availableHeight: 136)
+        XCTAssertEqual(large.map(\.category), [.builder, .lab, .pets])
+        XCTAssertEqual(large.first?.items.map(\.upgrade.id), ["item2", "item3"])
+
+        let small = WidgetListPlan.items(accounts: [account], at: now).prefix(2)
+        XCTAssertEqual(small.map(\.upgrade.id), ["item2", "item3"])
+    }
+    func testBuilderBaseUsesSpaceAfterHomeVillageAndWhenHomeVillageCompletes() {
+        let account = account(categories: [.bb, .starlab, .builder, .lab, .pets])
+        let full = WidgetListPlan.sections(accounts: [account], at: now, availableHeight: 210)
+        XCTAssertEqual(full.map(\.category), [.builder, .lab, .pets, .bb, .starlab])
+
+        var completedHome = account
+        for index in 2..<completedHome.upgrades.count { completedHome.upgrades[index].end = now }
+        let fallback = WidgetListPlan.sections(accounts: [completedHome], at: now, availableHeight: 80)
+        XCTAssertEqual(fallback.map(\.category), [.bb, .starlab])
+        XCTAssertEqual(WidgetListPlan.items(accounts: [completedHome], at: now).map(\.upgrade.category), [.bb, .starlab])
+    }
+    func testNewJSONRestoresHomeVillageAfterBuilderBaseFilledTheWidget() throws {
+        var database = Database()
+        let original = try ExportParser.parse("""
+        {"tag":"#A","timestamp":1800000000,
+        "buildings":[{"data":1000008,"lvl":20,"timer":60}],
+        "buildings2":[{"data":1000036,"lvl":9,"timer":3600}],
+        "units2":[{"data":4000031,"lvl":18,"timer":5400}]}
+        """, now: now)
+        XCTAssertTrue(ExportParser.merge(original, into: &database))
+        let completed = now.addingTimeInterval(61)
+        XCTAssertEqual(WidgetListPlan.sections(accounts: database.orderedAccounts, at: completed,
+                                               availableHeight: 36).map(\.category), [.bb])
+        let importedAt = now.addingTimeInterval(120)
+        let fresh = try ExportParser.parse("""
+        {"tag":"#A","timestamp":1800000120,
+        "buildings":[{"data":1000008,"lvl":21,"timer":604800}],
+        "buildings2":[{"data":1000036,"lvl":9,"timer":3480}],
+        "units2":[{"data":4000031,"lvl":18,"timer":5280}]}
+        """, now: importedAt)
+        XCTAssertTrue(ExportParser.merge(fresh, into: &database))
+        let restored = try JSONDecoder().decode(Database.self, from: JSONEncoder().encode(database))
+        let replanned = WidgetListPlan.sections(accounts: restored.orderedAccounts, at: importedAt, availableHeight: 36)
+        XCTAssertEqual(replanned.map(\.category), [.builder])
+        XCTAssertEqual(replanned.first?.items.first?.upgrade.targetLevel, 22)
+        XCTAssertEqual(replanned.first?.items.first?.upgrade.end, importedAt.addingTimeInterval(604800))
+    }
+    func testGridFillsHomeColumnsBeforeAddingBuilderBaseSections() {
+        let account = account(categories: [.bb, .starlab, .builder, .builder, .lab, .pets])
+        let sections = WidgetListPlan.sections(accounts: [account], at: now, availableHeight: 160,
+                                               rowHeight: 41, sectionHeight: 13.5, columns: 2)
+        XCTAssertEqual(sections.map(\.category), [.builder, .lab, .pets])
+        XCTAssertEqual(sections.first?.items.count, 2)
+        let capped = WidgetListPlan.sections(accounts: [account], at: now, availableHeight: 500,
+                                             maximumRows: 3, columns: 2)
+        XCTAssertEqual(capped.map(\.category), [.builder, .lab, .pets])
+        XCTAssertEqual(capped.flatMap(\.items).count, 3)
+    }
+    func testMergedAccountsKeepCompletionOrderWithinEachHomeCategory() {
+        let first = account(categories: [.bb, .builder, .builder])
+        let second = account(tag: "#B", categories: [.builder, .lab])
+        let sections = WidgetListPlan.sections(accounts: [first, second], at: now, availableHeight: 400)
+        XCTAssertEqual(sections.first?.items.map(\.id), ["#B|item0", "#A|item1", "#A|item2"])
+        XCTAssertEqual(sections.map(\.category), [.builder, .lab, .bb])
+    }
+    func testBoostHeadersInlineWhenTheyFitAndWrapWithoutLosingItems() {
+        XCTAssertEqual(WidgetHeaderPlan.rows(width: 300, headingWidth: 40, trailingWidth: 40, itemWidths: []), [[]])
+        XCTAssertEqual(WidgetHeaderPlan.rows(width: 300, headingWidth: 40, trailingWidth: 40, itemWidths: [150]), [[0]])
+        XCTAssertEqual(WidgetHeaderPlan.rows(width: 300, headingWidth: 40, trailingWidth: 40, itemWidths: [150, 150]), [[0], [1]])
+        XCTAssertEqual(WidgetHeaderPlan.rows(width: 210, headingWidth: 40, trailingWidth: 40, itemWidths: [150]), [[], [0]])
+        XCTAssertEqual(WidgetHeaderPlan.rows(width: 600, headingWidth: 40, trailingWidth: 40, itemWidths: [150, 150]), [[0, 1]])
+        let widths = [500.0, 150, 140, 160, 500]
+        let rows = WidgetHeaderPlan.rows(width: 300, headingWidth: 40, trailingWidth: 40, itemWidths: widths)
+        XCTAssertEqual(rows, [[], [0], [1, 2], [3], [4]])
+        XCTAssertEqual(rows.flatMap { $0 }, Array(widths.indices))
+    }
+    func testInlineBoostSavingsCanFitAnotherUpgradeWithoutShrinkingRows() {
+        let account = account(categories: [.builder, .builder, .lab, .pets])
+        let separate = WidgetListPlan.sections(accounts: [account], at: now, availableHeight: 136,
+            sectionExtraHeights: [.lab: 11.5, .pets: 11.5])
+        let inline = WidgetListPlan.sections(accounts: [account], at: now, availableHeight: 136)
+        XCTAssertEqual(separate.flatMap(\.items).count, 3)
+        XCTAssertEqual(inline.flatMap(\.items).count, 4)
+    }
+    func testResearchPotionAndSoupStayTogetherBelowTheHeadingEvenOnWideWidgets() {
+        for width in [276.0, 314, 600] {
+            XCTAssertEqual(WidgetHeaderPlan.rows(width: width, headingWidth: 30, trailingWidth: 40,
+                itemWidths: [125, 125], startBelowHeading: true), [[], [0, 1]])
+        }
+        XCTAssertEqual(WidgetHeaderPlan.rows(width: 314, headingWidth: 30, itemWidths: [], startBelowHeading: true), [[]])
     }
     func testMeasuredListFitsItsHeightAtDifferentSizes() {
         let account = account(categories: Array(repeating: .builder, count: 9) + [.lab, .pets, .bb, .starlab, .other])
@@ -68,7 +162,7 @@ final class WidgetTests: XCTestCase {
             XCTAssertTrue(sections.allSatisfy { !$0.items.isEmpty })
         }
     }
-    func testSmallBudgetKeepsNearestCategoryAndNoCompletedUpgrades() {
+    func testSmallBudgetKeepsNextHomeCategoryAndNoCompletedUpgrades() {
         var account = account(categories: [.builder, .lab, .pets])
         account.upgrades[0].end = now
         let sections = WidgetListPlan.sections(accounts: [account], at: now, availableHeight: 36)

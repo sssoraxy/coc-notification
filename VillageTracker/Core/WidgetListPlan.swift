@@ -32,9 +32,25 @@ struct WidgetUpgradeSection: Identifiable {
 enum WidgetListPlan {
     static let rowHeight = 22.5
     static let sectionHeight = 16.0
+    private static let categoryGroups: [[UpgradeCategory]] = [[.builder, .lab, .pets], [.bb, .starlab], [.other]]
 
-    // Keep one upgrade from every category that fits, then fill by completion
-    // time. Measure rows and section headings separately to avoid widget overflow.
+    static func items(accounts: [Account], at date: Date) -> [WidgetUpgradeItem] {
+        accounts.flatMap { account in
+            account.active(at: date).map { WidgetUpgradeItem(account: account, upgrade: $0) }
+        }.sorted { a, b in
+            let first = priority(a.upgrade.category), second = priority(b.upgrade.category)
+            if first != second { return first < second }
+            if a.upgrade.end != b.upgrade.end { return a.upgrade.end < b.upgrade.end }
+            return a.id < b.id
+        }
+    }
+
+    private static func priority(_ category: UpgradeCategory) -> Int {
+        categoryGroups.firstIndex { $0.contains(category) } ?? categoryGroups.count
+    }
+
+    // Reserve each Home Village category, then fill its upgrades before allowing
+    // Builder Base to use the remaining space. Replan from every fresh snapshot.
     static func sections(accounts: [Account], at date: Date, availableHeight: Double, maximumRows: Int = 12,
                          sectionExtraHeights: [UpgradeCategory: Double] = [:],
                          rowHeight: Double = WidgetListPlan.rowHeight, sectionHeight: Double = WidgetListPlan.sectionHeight,
@@ -42,43 +58,54 @@ enum WidgetListPlan {
         let height = availableHeight + 4
         guard rowHeight > 0, sectionHeight >= 0, height >= rowHeight + sectionHeight, maximumRows > 0 else { return [] }
         let columns = max(1, columns)
-        var items: [WidgetUpgradeItem] = []
-        for account in accounts {
-            for upgrade in account.active(at: date) { items.append(WidgetUpgradeItem(account: account, upgrade: upgrade)) }
-        }
-        items.sort { a, b in
-            if a.upgrade.end != b.upgrade.end { return a.upgrade.end < b.upgrade.end }
-            return a.id < b.id
-        }
+        let items = items(accounts: accounts, at: date)
         let grouped: [UpgradeCategory: [WidgetUpgradeItem]] = Dictionary(grouping: items) { $0.upgrade.category }
-        let orderedCategories: [UpgradeCategory] = grouped.keys.sorted { a, b in
-            let first = grouped[a]!.first!, second = grouped[b]!.first!
-            if first.upgrade.end != second.upgrade.end { return first.upgrade.end < second.upgrade.end }
-            return a.rawValue < b.rawValue
-        }
-        var categories: [UpgradeCategory] = []
+        var selected = Set<String>()
+        var counts: [UpgradeCategory: Int] = [:]
         var usedHeight = 0.0
-        for category in orderedCategories {
-            let cost = rowHeight + sectionHeight + max(0, sectionExtraHeights[category] ?? 0)
-            if categories.count < maximumRows, usedHeight + cost <= height {
-                categories.append(category)
+        for categories in categoryGroups {
+            for category in categories {
+                guard let first = grouped[category]?.first else { continue }
+                let cost = rowHeight + sectionHeight + max(0, sectionExtraHeights[category] ?? 0)
+                guard selected.count < maximumRows, usedHeight + cost <= height else { continue }
+                selected.insert(first.id)
+                counts[category] = 1
+                usedHeight += cost
+            }
+            for item in items where categories.contains(item.upgrade.category) && selected.count < maximumRows && !selected.contains(item.id) {
+                guard let count = counts[item.upgrade.category] else { continue }
+                let cost = count % columns == 0 ? rowHeight : 0
+                guard usedHeight + cost <= height else { continue }
+                selected.insert(item.id)
+                counts[item.upgrade.category] = count + 1
                 usedHeight += cost
             }
         }
-        let categorySet = Set(categories)
-        var selected = Set(categories.compactMap { grouped[$0]?.first?.id })
-        var counts = Dictionary(uniqueKeysWithValues: categories.map { ($0, 1) })
-        for item in items where categorySet.contains(item.upgrade.category) && selected.count < maximumRows && !selected.contains(item.id) {
-            let count = counts[item.upgrade.category] ?? 0
-            let cost = count % columns == 0 ? rowHeight : 0
-            guard usedHeight + cost <= height else { continue }
-            selected.insert(item.id)
-            counts[item.upgrade.category] = count + 1
-            usedHeight += cost
-        }
         return UpgradeCategory.allCases.compactMap { category in
-            guard categorySet.contains(category), let group = grouped[category] else { return nil }
+            guard counts[category] != nil, let group = grouped[category] else { return nil }
             return WidgetUpgradeSection(category: category, items: group.filter { selected.contains($0.id) }, total: group.count)
         }
+    }
+}
+
+enum WidgetHeaderPlan {
+    // The first line also contains the category and optional free-slot count.
+    // Keep each boost name/countdown together; only an oversized name truncates.
+    static func rows(width: Double, headingWidth: Double, trailingWidth: Double = 0,
+                     itemWidths: [Double], spacing: Double = 5, startBelowHeading: Bool = false) -> [[Int]] {
+        let width = max(0, width)
+        var rows: [[Int]] = startBelowHeading && !itemWidths.isEmpty ? [[], []] : [[]]
+        var used = rows.count > 1 ? 0 : headingWidth + (trailingWidth > 0 ? trailingWidth + spacing : 0)
+        for (index, itemWidth) in itemWidths.enumerated() {
+            let gap = rows.count == 1 || !rows[rows.count - 1].isEmpty ? spacing : 0
+            if used + gap + itemWidth > width {
+                rows.append([index])
+                used = min(width, itemWidth)
+            } else {
+                rows[rows.count - 1].append(index)
+                used += gap + itemWidth
+            }
+        }
+        return rows
     }
 }

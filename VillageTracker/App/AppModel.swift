@@ -83,9 +83,10 @@ final class AppModel: ObservableObject {
             selectedAccount = parsed.tag
             showImport = false
             selectedTab = 0
+            // The shared snapshot is saved; don't delay widget reload behind notifications.
+            WidgetCenter.shared.reloadAllTimelines()
             // Scheduling is deliberately before all network/image work.
             notifications = await NotificationService.shared.synchronize()
-            WidgetCenter.shared.reloadAllTimelines()
             if changed {
                 if let error = notifications.error { showToast("数据已保存，通知排程失败：\(error)") }
                 else if !notifications.allowed { showToast("村庄已同步，请开启系统通知权限以接收提醒。") }
