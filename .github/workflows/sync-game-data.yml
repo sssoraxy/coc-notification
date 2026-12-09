@@ -1,40 +1,44 @@
 name: Sync game data hot update
 
 on:
+  schedule:
+    - cron: "0 3 * * *"
   workflow_dispatch:
     inputs:
       data_id:
-        description: "Item dataID (e.g. 1000070 for Blacksmith)"
-        required: true
+        description: "留空即可自动扫描；仅新增未知单位时手动填写 dataID"
+        required: false
+        default: ""
         type: string
       level:
-        description: "Target level (e.g. 11; 0 if name-only)"
+        description: "留空即可自动扫描；手动模式填写目标等级"
         required: false
-        default: "0"
+        default: ""
         type: string
       fandom_page:
-        description: "Fandom Wiki page title (e.g. Blacksmith)"
+        description: "留空即可自动扫描；手动模式填写 Fandom 页面名"
         required: false
         default: ""
         type: string
       duration:
-        description: "Optional manual upgrade duration in seconds (overrides Fandom)"
+        description: "留空即可自动扫描；手动模式填写升级秒数"
         required: false
-        default: "0"
+        default: ""
         type: string
       name_zh:
-        description: "Optional Chinese name override"
+        description: "可选：新增单位中文名"
         required: false
         default: ""
         type: string
       name_en:
-        description: "Optional English name override"
+        description: "可选：新增单位英文名"
         required: false
         default: ""
         type: string
       summary:
-        description: "Short Chinese summary shown in the app home banner"
-        required: true
+        description: "留空自动生成；自定义首页热更新提示文案"
+        required: false
+        default: ""
         type: string
 
 permissions:
@@ -55,15 +59,22 @@ jobs:
 
       - name: Run Fandom patch sync
         run: |
-          python3 VillageTracker/Scripts/sync_fandom_patch.py \
-            --output-dir release-info-stage \
-            --data-id "${{ inputs.data_id }}" \
-            --level "${{ inputs.level }}" \
-            --fandom-page "${{ inputs.fandom_page }}" \
-            --duration "${{ inputs.duration }}" \
-            --name-zh "${{ inputs.name_zh }}" \
-            --name-en "${{ inputs.name_en }}" \
-            --summary "${{ inputs.summary }}"
+          if [ -n "${{ inputs.data_id }}" ]; then
+            python3 VillageTracker/Scripts/sync_fandom_patch.py \
+              --output-dir release-info-stage \
+              --data-id "${{ inputs.data_id }}" \
+              --level "${{ inputs.level || '0' }}" \
+              --fandom-page "${{ inputs.fandom_page }}" \
+              --duration "${{ inputs.duration || '0' }}" \
+              --name-zh "${{ inputs.name_zh }}" \
+              --name-en "${{ inputs.name_en }}" \
+              --summary "${{ inputs.summary }}"
+          else
+            python3 VillageTracker/Scripts/sync_fandom_patch.py \
+              --output-dir release-info-stage \
+              --auto \
+              --summary "${{ inputs.summary }}"
+          fi
 
       - name: Commit and push to release-info
         working-directory: release-info-stage
@@ -75,7 +86,12 @@ jobs:
             echo "No changes to publish"
             exit 0
           fi
-          git commit -m "Update game data hot patch: ${{ inputs.summary }}"
+          SUMMARY=$(python3 -c 'import json; print(json.load(open("game-data.json")).get("summary", ""))' 2>/dev/null || true)
+          if [ -n "$SUMMARY" ]; then
+            git commit -m "Update game data hot patch: $SUMMARY"
+          else
+            git commit -m "Update game data hot patch"
+          fi
           git push origin HEAD:release-info
 
       - name: Purge jsDelivr cache
