@@ -24,7 +24,7 @@ enum UpgradeDurations {
         }
     }
 
-    static func apply(_ table: Table, to account: inout Account) {
+    static func apply(_ table: Table, to account: inout Account, preserveUnlisted: Bool = false) {
         for index in account.upgrades.indices {
             let item = account.upgrades[index]
             // A previous level's duration is not the newly released level's
@@ -33,7 +33,21 @@ enum UpgradeDurations {
                duration.isFinite, duration > 0, duration >= item.rawSeconds - 60 {
                 account.upgrades[index].duration = max(duration, item.rawSeconds)
                 account.upgrades[index].durationEstimated = false
-            } else { account.upgrades[index].durationEstimated = true }
+            } else if !preserveUnlisted {
+                account.upgrades[index].durationEstimated = true
+            }
         }
+    }
+
+    static func merge(base: Table, override: Table) -> Table {
+        var merged = base
+        for (itemID, levels) in override {
+            var entry = merged[itemID] ?? [:]
+            for (level, duration) in levels where duration.isFinite && duration > 0 {
+                entry[level] = duration
+            }
+            merged[itemID] = entry
+        }
+        return merged
     }
 }

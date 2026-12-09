@@ -38,6 +38,7 @@ enum SharedStore {
         return base
     }
     static func load() throws -> Database {
+        hydrateGameDataOverrides()
         let file = try directory().appendingPathComponent("database.json")
         return try read(file)
     }
@@ -45,7 +46,27 @@ enum SharedStore {
         guard let location = sharedLocation else {
             throw TrackerError.message("小组件暂时无法读取共享数据。请在应用「设置 → 小组件共享检查」查看连接状态。")
         }
+        hydrateGameDataOverrides()
         return try read(location.url.appendingPathComponent("database.json"))
+    }
+    static func loadGameDataPatch() -> GameDataPatch? {
+        guard let file = try? directory().appendingPathComponent("game-data.json"),
+              let data = try? Data(contentsOf: file),
+              let patch = GameDataPatchClient.decode(data) else { return nil }
+        return patch
+    }
+    static func saveGameDataPatch(_ patch: GameDataPatch) throws {
+        let file = try directory().appendingPathComponent("game-data.json")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let data = try encoder.encode(patch)
+        try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        GameDataOverrides.set(patch)
+    }
+    static func hydrateGameDataOverrides() {
+        if let patch = loadGameDataPatch() {
+            GameDataOverrides.set(patch)
+        }
     }
     private static func read(_ file: URL) throws -> Database {
         guard FileManager.default.fileExists(atPath: file.path) else { return Database() }

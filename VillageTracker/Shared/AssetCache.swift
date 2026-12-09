@@ -25,9 +25,17 @@ enum AssetCache {
         return image
     }
     static func invalidate(_ item: Upgrade) { icons.removeObject(forKey: key(item) as NSString) }
+    static func removeCachedIcon(for key: String) {
+        icons.removeObject(forKey: key as NSString)
+        guard let directory = try? SharedStore.directory().appendingPathComponent("icons") else { return }
+        try? FileManager.default.removeItem(at: directory.appendingPathComponent("\(key).png"))
+        try? FileManager.default.removeItem(at: directory.appendingPathComponent("\(key).failed"))
+    }
     static func reset() { icons.removeAllObjects() }
     static func candidates(_ item: Upgrade) -> [URL] {
-        guard let name = ItemNames.english[item.dataID] else { return [] }
+        let override = GameDataOverrides.current
+        let customURLs = override.iconURLs(for: key(item)) + override.iconURLs(for: "\(item.dataID)")
+        guard let name = ItemNames.englishName(for: item.dataID) else { return customURLs }
         let slug = name.lowercased().replacingOccurrences(of: " ", with: "_").filter { !".?'’".contains($0) }
         let village = [.bb, .starlab].contains(item.category) ? "builder-base" : "home-village"
         let group = item.dataID / 1_000_000
@@ -42,6 +50,6 @@ enum AssetCache {
         case 73: paths = ["pets/\(slug)/icon.webp", "pets/\(slug).webp"]
         default: paths = ["guardians/\(slug)/icon.webp", "guardians/\(slug)/level_\(item.targetLevel).webp", "guardians/\(slug).webp"]
         }
-        return paths.compactMap { URL(string: "https://assets.clashk.ing/" + $0) }
+        return customURLs + paths.compactMap { URL(string: "https://assets.clashk.ing/" + $0) }
     }
 }

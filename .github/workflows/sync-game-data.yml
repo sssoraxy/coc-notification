@@ -1,0 +1,83 @@
+name: Sync game data hot update
+
+on:
+  workflow_dispatch:
+    inputs:
+      data_id:
+        description: "Item dataID (e.g. 1000070 for Blacksmith)"
+        required: true
+        type: string
+      level:
+        description: "Target level (e.g. 11; 0 if name-only)"
+        required: false
+        default: "0"
+        type: string
+      fandom_page:
+        description: "Fandom Wiki page title (e.g. Blacksmith)"
+        required: false
+        default: ""
+        type: string
+      duration:
+        description: "Optional manual upgrade duration in seconds (overrides Fandom)"
+        required: false
+        default: "0"
+        type: string
+      name_zh:
+        description: "Optional Chinese name override"
+        required: false
+        default: ""
+        type: string
+      name_en:
+        description: "Optional English name override"
+        required: false
+        default: ""
+        type: string
+      summary:
+        description: "Short Chinese summary shown in the app home banner"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main for sync script
+        uses: actions/checkout@v4
+
+      - name: Checkout release-info branch
+        uses: actions/checkout@v4
+        with:
+          ref: release-info
+          path: release-info-stage
+
+      - name: Run Fandom patch sync
+        run: |
+          python3 VillageTracker/Scripts/sync_fandom_patch.py \
+            --output-dir release-info-stage \
+            --data-id "${{ inputs.data_id }}" \
+            --level "${{ inputs.level }}" \
+            --fandom-page "${{ inputs.fandom_page }}" \
+            --duration "${{ inputs.duration }}" \
+            --name-zh "${{ inputs.name_zh }}" \
+            --name-en "${{ inputs.name_en }}" \
+            --summary "${{ inputs.summary }}"
+
+      - name: Commit and push to release-info
+        working-directory: release-info-stage
+        run: |
+          git config user.name "${GITHUB_ACTOR}"
+          git config user.email "${GITHUB_ACTOR_ID}+${GITHUB_ACTOR}@users.noreply.github.com"
+          git add game-data.json icons/ 2>/dev/null || git add game-data.json
+          if git diff --cached --quiet; then
+            echo "No changes to publish"
+            exit 0
+          fi
+          git commit -m "Update game data hot patch: ${{ inputs.summary }}"
+          git push origin HEAD:release-info
+
+      - name: Purge jsDelivr cache
+        run: |
+          curl -sS "https://purge.jsdelivr.net/gh/${{ github.repository }}@release-info/game-data.json" || true

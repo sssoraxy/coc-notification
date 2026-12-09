@@ -474,6 +474,25 @@ final class VillageTrackerUITests: XCTestCase {
         XCTAssertEqual(app.switches["toggleBuilderBaseUpgrades"].value as? String, "0")
     }
 
+    func testHotUpdateBannerAndApply() throws {
+        app.launchArguments = ["--ui-testing", "--ui-preview", "--ui-preview-hot-update", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        if let iconURL = ProcessInfo.processInfo.environment["VILLAGE_UI_TEST_HOT_ICON_URL"] {
+            app.launchEnvironment["VILLAGE_UI_TEST_HOT_ICON_URL"] = iconURL
+        }
+        app.launch()
+
+        let banner = app.descendants(matching: .any).matching(identifier: "hotUpdateBanner").firstMatch
+        let applyButton = app.buttons["applyHotUpdateButton"]
+        XCTAssertTrue(banner.waitForExistence(timeout: 20))
+        XCTAssertTrue(applyButton.exists)
+        screenshot("01-首页-热更新提示")
+
+        applyButton.tap()
+        XCTAssertTrue(waitFor(NSPredicate(format: "exists == false"), element: applyButton, timeout: 15))
+        sleep(1)
+        screenshot("02-首页-热更新已应用")
+    }
+
     private func dismissSystemAlert() {
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
         if alert.exists {

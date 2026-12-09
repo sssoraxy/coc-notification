@@ -586,4 +586,18 @@ enum ItemNames {
         107000001: "粉碎者",
         107000008: "伐木者",
     ]
+
+    static func chineseName(for id: Int) -> String? {
+        if let override = GameDataOverrides.current.namesZh[String(id)], !override.isEmpty {
+            return override
+        }
+        return chinese[id]
+    }
+
+    static func englishName(for id: Int) -> String? {
+        if let override = GameDataOverrides.current.namesEn[String(id)], !override.isEmpty {
+            return override
+        }
+        return english[id]
+    }
 }

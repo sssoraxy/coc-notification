@@ -42,7 +42,7 @@ struct Upgrade: Codable, Identifiable, Equatable {
     var helperAssigned = false
     var helperEnd: Date?
 
-    var name: String { ItemNames.chinese[dataID] ?? ItemNames.english[dataID] ?? "\(category.title) #\(dataID)" }
+    var name: String { ItemNames.chineseName(for: dataID) ?? ItemNames.englishName(for: dataID) ?? "\(category.title) #\(dataID)" }
     var label: String { supercharge ? "\(name) · 超级充能" : "\(name) → \(targetLevel) 级" }
     func progress(at now: Date) -> Double {
         guard duration > 0 else { return now >= end ? 1 : 0 }

@@ -16,9 +16,14 @@ final class AppModel: ObservableObject {
     @Published var syncingTag: String?
     @Published var showImport = false
     @Published var detail: UpgradeSelection?
+    @Published var pendingHotUpdate: GameDataPatch?
+    @Published var isApplyingHotUpdate = false
     private var requestingPermission = false
     private var toastTask: Task<Void, Never>?
     private let onlineRefresh = RefreshOperation()
+    private let hotUpdateClient = GameDataPatchClient()
+    private var lastHotUpdateCheck: Date?
+    private var dismissedHotUpdateVersion = 0
     var theme: AppTheme { database.settings.theme }
     var appearance: AppAppearance { database.settings.appAppearance }
     var visibleAccounts: [Account] {
@@ -53,6 +58,7 @@ final class AppModel: ObservableObject {
         }
         notifications = await NotificationService.shared.synchronize()
         if let error = notifications.error { message = error }
+        Task { await checkHotUpdates() }
     }
     func requestNotifications() async {
         do { _ = try await NotificationService.shared.requestPermission() }
@@ -124,6 +130,7 @@ final class AppModel: ObservableObject {
         let error = await onlineRefresh.run { [self] in
             isRefreshing = true
             defer { isRefreshing = false }
+            await checkHotUpdates(force: force)
             try await WarService.shared.refresh(force: force)
             try Task.checkCancellation()
             load()
@@ -136,6 +143,53 @@ final class AppModel: ObservableObject {
             WidgetCenter.shared.reloadAllTimelines()
         }
         if let error { message = error.localizedDescription }
+    }
+    func checkHotUpdates(force: Bool = false) async {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing") { return }
+        #endif
+        if !force, let lastHotUpdateCheck, Date().timeIntervalSince(lastHotUpdateCheck) < 6 * 3600 { return }
+        lastHotUpdateCheck = Date()
+        do {
+            let remote = try await hotUpdateClient.latest()
+            let appliedVersion = SharedStore.loadGameDataPatch()?.version ?? 0
+            if remote.version > appliedVersion && (force || remote.version != dismissedHotUpdateVersion) {
+                withAnimation(.easeOut(duration: 0.2)) { pendingHotUpdate = remote }
+            } else if remote.version <= appliedVersion {
+                pendingHotUpdate = nil
+            }
+        } catch {
+            // Keep current data silently when offline or CDN is temporarily unreachable.
+        }
+    }
+    func applyHotUpdate() async {
+        guard let patch = pendingHotUpdate, !isApplyingHotUpdate else { return }
+        isApplyingHotUpdate = true
+        defer { isApplyingHotUpdate = false }
+        do {
+            try SharedStore.saveGameDataPatch(patch)
+            for key in patch.icons.keys {
+                AssetCache.removeCachedIcon(for: key)
+            }
+            var skipStatic = false
+            #if DEBUG && targetEnvironment(simulator)
+            skipStatic = ProcessInfo.processInfo.arguments.contains("--ui-preview-hot-update")
+            #endif
+            await ResourceService.refresh(force: false, forceIconKeys: Set(patch.icons.keys), skipRemoteStaticData: skipStatic)
+            withAnimation(.easeOut(duration: 0.2)) { pendingHotUpdate = nil }
+            load()
+            WidgetCenter.shared.reloadAllTimelines()
+            let note = patch.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+            showToast(note.isEmpty ? "游戏资料热更新完成" : "已热更新：\(note)")
+        } catch {
+            message = "应用热更新失败：\(error.localizedDescription)"
+        }
+    }
+    func dismissHotUpdate() {
+        if let patch = pendingHotUpdate {
+            dismissedHotUpdateVersion = patch.version
+        }
+        withAnimation(.easeInOut(duration: 0.2)) { pendingHotUpdate = nil }
     }
     func handle(_ url: URL) {
         if url.isFileURL {
@@ -190,8 +244,34 @@ final class AppModel: ObservableObject {
         guard ProcessInfo.processInfo.arguments.contains("--ui-testing") else { return }
         if ProcessInfo.processInfo.arguments.contains("--ui-preview") {
             if ProcessInfo.processInfo.arguments.contains("--keep-preview-data") { return }
+            let previewHotUpdate = ProcessInfo.processInfo.arguments.contains("--ui-preview-hot-update")
+            if previewHotUpdate {
+                GameDataOverrides.reset()
+                if let base = try? SharedStore.directory() {
+                    try? FileManager.default.removeItem(at: base.appendingPathComponent("game-data.json"))
+                    try? FileManager.default.removeItem(at: base.appendingPathComponent("durations.json"))
+                }
+                AssetCache.removeCachedIcon(for: "1000070_11")
+            }
             do { try SharedStore.update { database in
                 database = PreviewData.database()
+                if previewHotUpdate, var account = database.accounts["#DEMO0001"] {
+                    let now = Date()
+                    let blacksmith = Upgrade(
+                        id: "preview_blacksmith11",
+                        dataID: 1000070,
+                        level: 10,
+                        targetLevel: 11,
+                        source: "buildings",
+                        category: .builder,
+                        rawSeconds: 100_000,
+                        end: now.addingTimeInterval(100_000),
+                        duration: 100_000,
+                        durationEstimated: true
+                    )
+                    account.upgrades.insert(blacksmith, at: 0)
+                    database.accounts["#DEMO0001"] = account
+                }
                 if let text = ProcessInfo.processInfo.environment["VILLAGE_UI_TEST_PREVIEW_EXPORT"],
                    let account = try? ExportParser.parse(text) {
                     database.accounts = [account.tag: account]
@@ -204,6 +284,19 @@ final class AppModel: ObservableObject {
                 database.settings.appearance = .light
             } }
             catch { message = error.localizedDescription }
+            if previewHotUpdate {
+                var icons: [String: String] = [:]
+                if let iconURL = ProcessInfo.processInfo.environment["VILLAGE_UI_TEST_HOT_ICON_URL"], !iconURL.isEmpty {
+                    icons["1000070_11"] = iconURL
+                }
+                pendingHotUpdate = GameDataPatch(
+                    schema: 1,
+                    version: 1,
+                    summary: "适配 11 级铁匠铺图标与升级时长",
+                    durations: ["1000070": ["11": 1_339_200]],
+                    icons: icons
+                )
+            }
             return
         }
         // The UI runner can seed this simulator's clipboard without opening a

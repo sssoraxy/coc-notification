@@ -34,6 +34,14 @@ struct DashboardView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     header
+                    if let patch = model.pendingHotUpdate {
+                        HotUpdateBanner(
+                            patch: patch,
+                            isApplying: model.isApplyingHotUpdate,
+                            apply: { Task { await model.applyHotUpdate() } },
+                            dismiss: { model.dismissHotUpdate() }
+                        )
+                    }
                     NotificationStatusCard(compact: true)
                     if model.database.accounts.isEmpty { welcome }
                     else {
@@ -317,6 +325,69 @@ struct NotificationStatusCard: View {
             }
         }.padding(16).background(Color(hex: 0x8ADDB2).opacity(0.055), in: RoundedRectangle(cornerRadius: 18))
         }
+    }
+}
+
+struct HotUpdateBanner: View {
+    let patch: GameDataPatch
+    let isApplying: Bool
+    let apply: () -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(AppPalette.accent.opacity(0.14))
+                    .frame(width: 30, height: 30)
+                Image(systemName: "sparkles")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(AppPalette.accent)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("发现游戏资料热更新")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.primary)
+                if !patch.summary.isEmpty {
+                    Text(patch.summary)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 4)
+            Button(action: apply) {
+                if isApplying {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Text("更新").font(.system(size: 11, weight: .semibold))
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            .fixedSize()
+            .disabled(isApplying)
+            .accessibilityIdentifier("applyHotUpdateButton")
+            Button(action: dismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(.plain)
+            .disabled(isApplying)
+            .accessibilityLabel("稍后更新")
+            .accessibilityIdentifier("dismissHotUpdateButton")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .background(AppPalette.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(AppPalette.accent.opacity(0.22), lineWidth: 0.75)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("hotUpdateBanner")
     }
 }
 
