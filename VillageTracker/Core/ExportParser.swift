@@ -85,7 +85,10 @@ enum ExportParser {
                 account.boosts.append(Boost(kind: kind, start: exported, end: exported.addingTimeInterval(seconds)))
             } else { account.unknownBoosts[key] = seconds }
         }
-        let helperIDs = [93000000: "apprentice", 93000001: "assistant", 93000002: "alchemist"]
+        let helperIDs = [
+            93000000: "apprentice", 93000001: "assistant", 93000002: "alchemist",
+            124000000: "apprentice", 124000001: "assistant", 124000002: "alchemist"
+        ]
         for row in json["helpers"] as? [[String: Any]] ?? [] {
             guard let kind = helperIDs[int(row["data"])] else { continue }
             let cooldown = min(number(row["helper_cooldown"]), 365 * 86400)
