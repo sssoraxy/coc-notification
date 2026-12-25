@@ -77,7 +77,7 @@ struct SettingsView: View {
                 }
             }
             Section {
-                Picker("战争结束前提醒", selection: setting(\.warAlertMinutes)) {
+                Picker("部落对战结束前提醒", selection: setting(\.warAlertMinutes)) {
                     Text("关闭").tag(0)
                     ForEach([15, 30, 60, 120], id: \.self) { Text("提前 \($0) 分钟").tag($0) }
                 }
@@ -86,9 +86,9 @@ struct SettingsView: View {
                     do { try APIKeyStore.save(apiKey); model.message = "密钥已保存到系统钥匙串。" }
                     catch { model.message = error.localizedDescription }
                 }
-                Button("刷新游戏资料、战争与图标") { Task { await model.refreshOnline(force: true) } }.disabled(model.isRefreshing)
+                Button("刷新游戏资料、部落对战与图标") { Task { await model.refreshOnline(force: true) } }.disabled(model.isRefreshing)
                 if model.isRefreshing { HStack { ProgressView(); Text("正在更新资料…").font(.caption) } }
-            } header: { Text("战争与游戏资料") }
+            } header: { Text("部落对战与游戏资料") }
             Section("账号") {
                 ForEach(model.database.orderedAccounts) { account in
                     NavigationLink { AccountSettingsView(tag: account.tag, embedded: true) } label: {
@@ -98,7 +98,7 @@ struct SettingsView: View {
                 Button("导入其他村庄") { model.showImport = true }
             }
             Section("关于") {
-                LabeledContent("COC小助手", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.5.1")
+                LabeledContent("COC小助手", value: UpdateService.shared.current.text)
                 UpdateStatusView()
                 Link("Supercell 粉丝内容政策", destination: URL(string: "https://supercell.com/en/fan-content-policy/")!)
                 Link("ClashKing", destination: URL(string: "https://clashk.ing")!)
@@ -239,21 +239,21 @@ struct AccountNotificationSettingsView: View {
                 Section {
                     Toggle(isOn: toggleBinding(\.helperCooldowns)) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("研究与学徒助手冷却消息")
-                            Text("同时控制建筑学徒与研究助手的冷却结束提醒")
+                            Text("助手冷却消息")
+                            Text("同时控制\(CooldownKind.apprentice.title)与\(CooldownKind.assistant.title)的冷却结束提醒")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }.accessibilityIdentifier("toggleHelperCooldowns")
                     Toggle(isOn: toggleBinding(\.clockTowerCooldown)) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("时光钟楼冷却消息")
-                            Text("夜世界时光钟楼冷却结束时提醒")
+                            Text("建筑大师基地的时光钟楼冷却结束时提醒")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }.accessibilityIdentifier("toggleClockTowerCooldown")
                     Toggle(isOn: toggleBinding(\.builderBaseUpgrades)) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("夜世界升级完成消息")
+                            Text("建筑大师基地升级完成消息")
                             Text("控制建筑大师基地与星空实验室的升级完成提醒")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
@@ -263,7 +263,7 @@ struct AccountNotificationSettingsView: View {
                         Text("\(account.name) · \(account.tag)")
                     }
                 } footer: {
-                    Text("主世界的建筑、英雄、实验室与战宠升级完成提醒保持开启。修改后将立即重新同步本地通知。")
+                    Text("家乡的建筑、英雄、实验室与战宠升级完成提醒保持开启。修改后将立即重新同步本地通知。")
                 }
             }
             .navigationTitle("管理通知")
@@ -300,11 +300,11 @@ struct WarsView: View {
         List {
             Section {
                 Button { Task { await model.refreshOnline(force: true) } } label: {
-                    HStack { Label("刷新战争数据", systemImage: "arrow.clockwise"); Spacer(); if model.isRefreshing { ProgressView() } }
+                    HStack { Label("刷新部落对战数据", systemImage: "arrow.clockwise"); Spacer(); if model.isRefreshing { ProgressView() } }
                 }.disabled(model.isRefreshing)
-                Text("战争信息联网查询；升级完成通知仍按本地数据独立运行。") .font(.caption).foregroundStyle(.secondary)
+                Text("部落对战信息需要联网查询，升级完成通知按本地数据发送。").font(.caption).foregroundStyle(.secondary)
             }
-            if model.database.accounts.isEmpty { ContentUnavailableView("先导入一个村庄", systemImage: "shield", description: Text("将自动查找玩家所属部落及当前战争。")) }
+            if model.database.accounts.isEmpty { ContentUnavailableView("先导入一个村庄", systemImage: "shield", description: Text("将自动查找玩家所属部落及当前对战。")) }
             ForEach(model.database.orderedAccounts) { account in
                 Section(account.name) {
                     if let clan = account.clan {
@@ -322,12 +322,12 @@ struct WarsView: View {
                             }
                             if !cache.note.isEmpty { Text(cache.note).font(.caption).foregroundStyle(.secondary) }
                             if cache.fetched > Date.distantPast { Text("查询于 " + cache.fetched.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(.secondary) }
-                        } else { Text("等待查询战争记录").foregroundStyle(.secondary) }
+                        } else { Text("等待查询部落对战记录").foregroundStyle(.secondary) }
                     } else { Text("尚未查询到部落").foregroundStyle(.secondary) }
                     if let error = account.networkError { Text(error).font(.caption).foregroundStyle(.orange) }
                 }
             }
-        }.navigationTitle("部落战争").refreshable { await model.refreshOnline(force: true) }
+        }.navigationTitle("部落对战").refreshable { await model.refreshOnline(force: true) }
     }
 }
 
@@ -353,7 +353,7 @@ struct GuideView: View {
                 Text("升级完成提醒是 iOS 本地通知，不需要后台持续运行或网络。开启专注模式、通知摘要或关闭声音时，提醒的显示与声音服从系统设置。")
                 Text("账号很多、超过通知队列容量时，会优先安排最近 60 条；打开应用、快捷指令导入和系统允许的后台刷新会补排后续提醒。后台刷新不保证准时执行。")
                 Text("升级倒计时显示天、小时、分、秒；冷却仅显示累计小时、分、秒。iOS 18 及以上的桌面倒计时使用系统动态时间文本；iOS 17 的更新频率受小组件调度限制。使用宝石、书、锤、时光钟楼或其他未记录加速后，请重新导出同步。")
-                Text("首页显示时光钟楼、建筑学徒和研究助手的冷却倒计时，冷却结束时发送系统通知。提醒依据最近导出，不会推测下一次使用时间；再次使用后请重新导出。")
+                Text("首页显示\(CooldownKind.clockTower.title)、\(CooldownKind.apprentice.title)和\(CooldownKind.assistant.title)的冷却倒计时，冷却结束时发送系统通知。提醒依据最近导出，不会推测下一次使用时间；再次使用后请重新导出。")
                 Text("设置中的免打扰每天按设备当地时间生效，支持跨午夜。期间到期的提醒不发送、不补发；之后的提醒正常安排。")
             }
         }.navigationTitle("使用指南").navigationBarTitleDisplayMode(.inline)

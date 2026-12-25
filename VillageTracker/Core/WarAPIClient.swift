@@ -7,12 +7,12 @@ enum WarAPIError: LocalizedError {
     case unavailable
     var errorDescription: String? {
         switch self {
-        case .response(403): return "该战争记录未公开或备用密钥未获授权。"
-        case .response(429): return "战争服务请求较多，请稍后再试。"
-        case .response: return "战争数据服务暂时不可用，请稍后再试。"
-        case .invalidData: return "战争服务返回的数据不完整，已保留原有记录。"
+        case .response(403): return "该部落对战记录未公开或备用密钥未获授权。"
+        case .response(429): return "部落对战服务请求较多，请稍后再试。"
+        case .response: return "部落对战数据服务暂时不可用，请稍后再试。"
+        case .invalidData: return "部落对战服务返回的数据不完整，已保留原有记录。"
         case .playerNotIndexed: return "公开服务暂未收录此玩家，请稍后刷新；也可填写备用 API 密钥。"
-        case .unavailable: return "暂时无法连接战争数据服务，请稍后刷新。"
+        case .unavailable: return "暂时无法连接部落对战数据服务，请稍后刷新。"
         }
     }
 }
@@ -164,7 +164,7 @@ struct WarAPIClient {
         } catch { try TaskCancellation.check(error); lastError = error }
         if let war = WarParser.current(candidates, now: now) { return publicCache(war, now: now) }
         guard completeLookup else { throw lastError }
-        return WarCache(fetched: now, note: "公开服务暂未收录进行中的战争，可能存在采集延迟。")
+        return WarCache(fetched: now, note: "公开服务暂未收录进行中的部落对战，可能存在采集延迟。")
     }
 
     private func publicCache(_ war: War, now: Date) -> WarCache {
@@ -195,6 +195,6 @@ struct WarAPIClient {
             if currentDenied { throw WarAPIError.response(403) }
         }
         let selected = WarParser.current(candidates, now: now)
-        return WarCache(fetched: now, war: selected, note: selected == nil ? "暂无进行中的战争" : "")
+        return WarCache(fetched: now, war: selected, note: selected == nil ? "暂无进行中的部落对战" : "")
     }
 }

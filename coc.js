@@ -57,7 +57,7 @@ const REMOTE_NAME_URLS = [
 // 注意：这张表同时用于生成 ClashKing 的图片地址（slug），
 // 因此必须保留英文原名，不能改成中文。
 const NAMES = {
-  // 建筑（主世界 / 建筑大师基地）
+  // 建筑（家乡 / 建筑大师基地）
   1000000: "Army Camp", 1000001: "Town Hall", 1000002: "Elixir Collector",
   1000003: "Elixir Storage", 1000004: "Gold Mine", 1000005: "Gold Storage",
   1000006: "Barracks", 1000007: "Laboratory", 1000008: "Cannon",
@@ -169,36 +169,36 @@ const NAMES = {
   90000057: "Flame Blower", 90000059: "Electro Fangs", 90000060: "Revenge Deck",
   90000061: "Portal Pendant",
 
-  // 守护者
+  // 守卫
   107000000: "Longshot", 107000001: "Smasher", 107000008: "Logger",
 };
 
 // 显示用的中文名称（同一套 id）。任何缺失的条目会回退到上面的英文名。
 const NAMES_ZH = {
-  // 建筑（主世界 / 建筑大师基地）
+  // 建筑（家乡 / 建筑大师基地）
   1000000: "兵营", 1000001: "大本营", 1000002: "圣水收集器",
   1000003: "圣水瓶", 1000004: "金矿", 1000005: "储金罐",
   1000006: "训练营", 1000007: "实验室", 1000008: "加农炮",
   1000009: "箭塔", 1000010: "城墙", 1000011: "法师塔",
   1000012: "防空火箭", 1000013: "迫击炮", 1000014: "部落城堡",
   1000015: "建筑工人小屋", 1000019: "特斯拉电磁塔", 1000020: "法术工厂",
-  1000021: "X连弩", 1000023: "暗黑重油钻井", 1000024: "暗黑重油罐",
+  1000021: "十字连弩", 1000023: "暗黑重油钻井", 1000024: "暗黑重油罐",
   1000026: "暗黑训练营", 1000027: "地狱之塔", 1000028: "空气炮",
   1000029: "暗黑法术工厂", 1000031: "天鹰火炮", 1000032: "炸弹塔",
   1000033: "城墙", 1000034: "建筑大师大本营", 1000035: "圣水收集器",
   1000036: "圣水瓶", 1000037: "金矿", 1000038: "储金罐",
   1000039: "时光钟楼", 1000040: "建筑大师训练营", 1000041: "双管加农炮",
   1000042: "兵营", 1000043: "特斯拉电磁塔", 1000044: "加农炮",
-  1000045: "多管迫击炮", 1000046: "星空实验室", 1000047: "奥仔小屋",
+  1000045: "多管迫击炮", 1000046: "星空实验室", 1000047: "博仔棚屋",
   1000048: "箭塔", 1000049: "预备营", 1000050: "防空火炮",
   1000051: "守卫岗哨", 1000052: "超级特斯拉电磁塔", 1000053: "战争机器",
   1000054: "空中炸弹发射器", 1000055: "撼地巨石", 1000056: "熔岩火炮",
   1000057: "巨型加农炮", 1000058: "宝石矿井", 1000059: "攻城机器工坊",
-  1000063: "熔岩发射器", 1000064: "小博木屋", 1000065: "小博实验室",
+  1000063: "熔岩发射器", 1000064: "小博木屋", 1000065: "小博控制室",
   1000067: "投石炮", 1000068: "战宠小屋", 1000070: "铁匠铺",
   1000071: "英雄殿堂", 1000072: "法术塔", 1000077: "擎天巨柱",
   1000078: "奥仔哨站", 1000079: "复合机械塔", 1000080: "战斗直升机",
-  1000081: "X连弩", 1000082: "治疗小屋", 1000084: "多人箭塔",
+  1000081: "十字连弩", 1000082: "治疗小屋", 1000084: "多人箭塔",
   1000085: "跳弹加农炮", 1000086: "反击之塔", 1000089: "火焰喷射器",
   1000093: "帮手小屋", 1000097: "精制台", 1000102: "超级法师塔",
   1000105: "守卫神殿", 1000106: "小队训练营", 1000107: "尖刺塔",
@@ -213,7 +213,7 @@ const NAMES_ZH = {
   4000017: "熔岩猎犬", 4000022: "巨石投手", 4000023: "飞龙宝宝",
   4000024: "掘地矿工", 4000026: "超级野蛮人", 4000027: "超级弓箭手",
   4000028: "超级炸弹人", 4000029: "超级巨人", 4000030: "寒冰法师",
-  4000031: "狂躁野蛮人", 4000032: "隐秘弓箭手", 4000033: "异变亡灵",
+  4000031: "狂暴野蛮人", 4000032: "隐秘弓箭手", 4000033: "异变亡灵",
   4000034: "巨人拳击手", 4000035: "炸弹兵", 4000036: "雷霆皮卡",
   4000037: "加农炮战车", 4000038: "骷髅气球", 4000041: "飞龙宝宝",
   4000042: "暗夜女巫", 4000045: "野蛮人攻城槌", 4000047: "皇家幽灵",
@@ -237,8 +237,8 @@ const NAMES_ZH = {
   4000142: "灵蛇飞桶", 4000147: "超级大雪怪", 4000150: "烈焰熔炉",
   4000156: "霸天巨人", 4000157: "皮卡凯恩", 4000158: "铁臂终结者",
   4000159: "战吼狂人", 4000167: "陨石戈仑", 4000177: "陨石戈仑",
-  4000185: "大象骑士", 4000188: "空中战车", 4000190: "雪怪送葬者",
-  4000194: "图腾投手", 4000195: "野蛮弓箭手小队", 4000196: "巨人法师小队",
+  4000185: "大象骑士", 4000188: "空中战车", 4000190: "送葬者大雪怪",
+  4000194: "图腾投手", 4000195: "野蛮人弓箭手小队", 4000196: "巨人法师小队",
   4000197: "炸弹人小队", 4000198: "亡灵小队", 4000199: "气球兵小队",
   4000200: "女巫戈仑小队", 4000201: "野猪骑士小队", 4000202: "掘地矿工小队",
   4000203: "天使小队", 4000204: "皮卡泰坦小队", 4000205: "飞龙小队",
@@ -255,7 +255,7 @@ const NAMES_ZH = {
   26000003: "弹跳法术", 26000005: "冰冻法术", 26000006: "圣诞奇袭",
   26000009: "毒药法术", 26000010: "地震法术", 26000011: "急速法术",
   26000016: "镜像法术", 26000017: "骷髅法术", 26000028: "蝙蝠法术",
-  26000035: "隐形法术", 26000053: "回溯法术", 26000070: "蔓生法术",
+  26000035: "隐形法术", 26000053: "回溯法术", 26000070: "疯狂蔓生法术",
   26000073: "袋装小冰怪", 26000098: "复苏法术", 26000109: "冰障法术",
   26000120: "图腾法术", 26000123: "愤怒法术", 26000153: "英勇法术",
 
@@ -274,7 +274,7 @@ const NAMES_ZH = {
   90000000: "野蛮人木偶", 90000001: "狂暴药水瓶", 90000002: "弓箭手木偶",
   90000003: "隐形药水瓶", 90000004: "永恒书卷", 90000005: "生命宝石",
   90000006: "寻踪飞盾", 90000007: "皇家宝石", 90000008: "地震金靴",
-  90000009: "野猪骑士木偶", 90000010: "巨型手套", 90000011: "嗜血胡须",
+  90000009: "野猪骑士木偶", 90000010: "巨型手套", 90000011: "治疗胡须",
   90000012: "急速药水瓶", 90000013: "火箭飞矛", 90000014: "尖刺足球",
   90000015: "冰封箭矢", 90000016: "擎天箭矢", 90000017: "巨型箭矢",
   90000019: "英雄火炬", 90000020: "天使木偶", 90000022: "巨大火球",
@@ -284,16 +284,16 @@ const NAMES_ZH = {
   90000044: "铁甲短裤", 90000047: "贵族哑铃", 90000048: "动作人偶",
   90000049: "陨石法杖", 90000050: "冷冽冰晶", 90000051: "木棍马驹",
   90000052: "烈焰之心", 90000053: "火箭背包", 90000056: "爆震器",
-  90000057: "助燃器", 90000059: "雷电獠牙", 90000060: "反击牌组",
+  90000057: "助燃器", 90000059: "雷电獠牙", 90000060: "反击卡组",
   90000061: "传送吊坠",
 
-  // 守护者
-  107000000: "远袭者", 107000001: "粉碎者", 107000008: "伐木者",
+  // 守卫
+  107000000: "远袭者", 107000001: "粉碎者", 107000008: "滚木手",
 };
 
 const BUILDERS_HUT = 1000015, TOWN_HALL = 1000001, BUILDER_HALL = 1000034;
 
-// 分类：builder（主世界建筑工人，含英雄）、lab、pets、bb（建筑大师基地 / 建筑大师）、starlab、other
+// 分类：builder（家乡建筑工人，含英雄）、lab、pets、bb（建筑大师基地 / 建筑大师）、starlab、other
 const CAT = {
   builder: { emoji: "🔨", generic: "建筑升级", free: "建筑工人已空闲" },
   lab:     { emoji: "⚗️", generic: "实验室研究", free: "实验室已空闲" },
@@ -303,7 +303,7 @@ const CAT = {
   other:   { emoji: "⏱️", generic: "升级", free: "计时已结束" },
 };
 
-// 战争状态的中文显示
+// 对战状态的中文显示
 const STATE_ZH = { preparation: "准备日", inWar: "战斗日", warEnded: "已结束" };
 
 // ─────────────────────────────── 存储 ───────────────────────────────────
@@ -331,7 +331,7 @@ function loadDB() {
         // 旧版本没有存升级总时长：按上次同步时间估算。
         for (const a of Object.values(db.accounts))
           (a.items || []).forEach((it, i) => {
-            // 旧版本把已强化建筑的升级归到了建筑大师基地下。
+            // 旧版本把已改装建筑的升级归到了建筑大师基地下。
             if (it.gear && it.src === "buildings") { it.gear = false; it.geared = true; it.cat = "builder"; }
             if (!it.dur && a.lastExport) it.dur = Math.max(it.end - a.lastExport, knownDuration(it, it.end - a.lastExport));
             if (!it.uid) it.uid = `${it.id}_${it.to}_x${i}`;
@@ -427,7 +427,7 @@ function itemName(it) {
 }
 function itemLabel(it) {
   let s = `${itemName(it)} → ${it.to} 级`;
-  if (it.gear) s = `${itemName(it)}（强化改造）`;
+  if (it.gear) s = `${itemName(it)}（改装）`;
   if (it.sc) s = `${itemName(it)}（超级充能）`;
   return s;
 }
@@ -474,8 +474,8 @@ function parseExport(text) {
 
       const timer = Number(row.timer);
       if (!timer || timer <= 0) continue;
-      // "gear_up": 1 表示该建筑已经强化过（永久状态），这类建筑仍然可以被
-      // 主世界的建筑工人正常升级。所以不能当作“正在强化”处理：
+      // "gear_up": 1 表示该建筑已经改装过（永久状态），这类建筑仍然可以被
+      // 家乡的建筑工人正常升级。所以不能当作“正在改装”处理：
       // 导出数据无法可靠区分这两种情况。
       const geared = Object.keys(row).some(k => /gear/i.test(k) && row[k]);
       const gear = false;
@@ -484,7 +484,7 @@ function parseExport(text) {
       const ht = Number(row.helper_timer) || 0;
       items.push({
         id, lvl, to: lvl + 1, src: key,
-        cat: gear ? "bb" : baseCat,   // 强化改造使用建筑大师
+        cat: gear ? "bb" : baseCat,   // 改装使用建筑大师
         gear, geared, sc, goblin,
         raw: timer,                   // 正常速度下剩余的工作量（秒）
         helperAssigned: !!row.helper_recurrent || ht > 0,
@@ -507,7 +507,7 @@ function parseExport(text) {
       if (kind) boosts.push({ kind, from: ts * 1000, to: (ts + secs) * 1000, key: k });
       else unknownBoosts[k] = secs;
     }
-  // 助手：建筑学徒、实验室助手、炼金术士（等级 + 共享冷却）
+  // 助手：建筑工人学徒、实验助手、炼金术士（等级 + 共享冷却）
   const helpers = {};
   for (const h of Array.isArray(j.helpers) ? j.helpers : []) {
     const name = HELPER_IDS[Number(h.data)];
@@ -869,7 +869,7 @@ function iconCandidates(it) {
     out.push(`${ICON_BASE}traps/${v}/${s}/level_${it.to}.webp`, `${ICON_BASE}traps/${v}/${s}/level_${it.lvl || 1}.webp`,
              `${ICON_BASE}traps/${v}/${s}/icon.webp`, `${ICON_BASE}traps/${s}.webp`);
   } else {
-    // 较新的物品类型（例如守护者一类）：先试分类文件夹，再试常见目录。
+    // 较新的物品类型（例如守卫一类）：先试分类文件夹，再试常见目录。
     const v = bb ? "builder-base" : "home-village";
     out.push(...sectPaths);
     out.push(`${ICON_BASE}guardians/${s}/icon.webp`, `${ICON_BASE}guardians/${s}/level_${it.to}.webp`,
@@ -1063,7 +1063,7 @@ function nameAndLevel(r, it, fs) {
   if (it.goblin) { const g = r.addStack(); g.setPadding(0, 4, 0, 4); g.cornerRadius = 4; g.borderWidth = 1; g.borderColor = TH.free;
     t2(g, "哥布林", 7, TH.free, "heavy"); r.addSpacer(4); }
   let name = itemName(it);
-  if (it.gear) name += "（强化）";
+  if (it.gear) name += "（改装）";
   if (it.sc) name += " ⚡";
   shade(t2(r, name, fs, TH.text, "bold"));
   r.addSpacer(4);
@@ -1224,7 +1224,7 @@ function accountView(w, acc, now, family, pos, reserve = 0) {
     let right = null, rc = null;
     if (s.key === "builder") { const b = builderStatusText(acc, now); right = b.s; rc = b.c; }
     else if (s.key === "lab" && !activeAt(acc, "lab", now).length) { right = "空闲"; rc = TH.idle; }
-    else if (s.key === "lab" && goblinCounts(acc, now).lab) { right = "+ 哥布林研究员"; rc = TH.free; }
+    else if (s.key === "lab" && goblinCounts(acc, now).lab) { right = "+ 哥布林研究工人"; rc = TH.free; }
     sectionHeader(w, s.title, s.key, right, rc, 10, (h) => boostPills(h, acc, s.key, now, redraws));
     w.addSpacer(gap);
     for (const it of s.items) {
@@ -1643,9 +1643,9 @@ function timelineView(w, acc, now, rowW, Havail) {
   return redraws;
 }
 
-// ───────────────────────────────── 战争 ────────────────────────────────────
+// ───────────────────────────────── 对战 ────────────────────────────────────
 // 通过 ClashKing 的免费公共代理（无需密钥）从官方部落冲突 API 获取
-// 部落信息与当前部落战 / 联赛对战。普通部落战需要部落对战记录公开。
+// 部落信息与当前部落对战 / 部落对战联赛。普通部落对战需要部落对战记录公开。
 const API_BASE = "https://proxy.clashk.ing/v1/";
 const WAR_PREFIX = "coc-war|";
 let WARS_PATH;
@@ -1715,7 +1715,7 @@ async function refreshClan(acc, force) {
   return acc.clan;
 }
 
-// 友谊赛使用下列准备时长之一；普通部落战为 23 小时。
+// 部落友谊战使用下列准备时长之一；普通部落对战为 23 小时。
 const FRIENDLY_PREP_MIN = [5, 15, 30, 60, 120, 240, 360, 480, 720, 960, 1200, 1440];
 function warType(w, isLeague) {
   if (isLeague) return "cwl";
@@ -1737,7 +1737,7 @@ function summarizeWar(w, type, clanTag) {
   };
 }
 
-// 一个部落的当前战争：先查普通部落战，再查联赛。
+// 一个部落的当前对战：先查普通部落对战，再查联赛。
 async function fetchWar(clanTag) {
   const out = { fetched: Date.now(), war: null, note: "" };
   const cw = await apiGet(`clans/${encTag(clanTag)}/currentwar`);
@@ -1746,11 +1746,11 @@ async function fetchWar(clanTag) {
     return out;
   }
   if (cw.error === 403 || cw.reason === "accessDenied") out.note = "对战记录未公开（仍会检查联赛）";
-  else if (cw.error) out.note = `部落战查询失败（${cw.error}${cw.reason ? " · " + cw.reason : ""}）`;
+  else if (cw.error) out.note = `部落对战查询失败（${cw.error}${cw.reason ? " · " + cw.reason : ""}）`;
   const g = await apiGet(`clans/${encTag(clanTag)}/currentwar/leaguegroup`);
   if (g.error || !Array.isArray(g.rounds) || !(g.state === "inWar" || g.state === "preparation")) {
     if (g.error && g.error !== 404) out.note += ` · 联赛查询失败（${g.error}${g.reason ? " · " + g.reason : ""}）`;
-    else if (!out.note) out.note = "不在部落战中";
+    else if (!out.note) out.note = "不在部落对战中";
     return out;
   }
   let live = null, prep = null, calls = 0;
@@ -1772,7 +1772,7 @@ async function fetchWar(clanTag) {
   return out;
 }
 
-// 刷新指定账号所属部落的战争数据（约 10 分钟缓存）。
+// 刷新指定账号所属部落的对战数据（约 10 分钟缓存）。
 async function refreshWars(accs, force) {
   const wars = loadWars();
   const done = new Set();
@@ -1800,9 +1800,9 @@ function attacksLeft(w, acc) {
   if (!w || !(acc.tag in w.members)) return null; // 不在出战名单里
   return Math.max(0, w.perMember - w.members[acc.tag]);
 }
-function warLabel(w) { return w.type === "cwl" ? "联赛对战" : w.type === "friendly" ? "友谊赛" : "部落战"; }
+function warLabel(w) { return w.type === "cwl" ? "部落对战联赛" : w.type === "friendly" ? "部落友谊战" : "部落对战"; }
 
-// 每场进行中的战争结束前 X 分钟提醒（每个部落一条）。
+// 每场进行中的对战结束前 X 分钟提醒（每个部落一条）。
 async function scheduleWarAlerts(db) {
   const mins = loadSettings().warAlert ?? 30;
   const pending = await Notification.allPending();
@@ -1833,7 +1833,7 @@ async function scheduleWarAlerts(db) {
   return n;
 }
 
-// 账号小组件底部的横条：“⚔️ 联赛对战：我方 vs 对方” + 倒计时。
+// 账号小组件底部的横条：“⚔️ 部落对战联赛：我方 vs 对方” + 倒计时。
 function warFooter(w, acc, war, now, family) {
   if (!war) return null;
   const prep = war.state === "preparation" && war.start > now;
@@ -1859,7 +1859,7 @@ function warFooter(w, acc, war, now, family) {
   shade(t2(r1, prep ? "距开始" : `★ ${war.oursStars}–${war.theirsStars} · 距结束`, 8.5, TH.dim, "semibold"));
   const r2 = right.addStack(); r2.layoutHorizontally();
   const target = prep ? war.start : war.end, remain = target - now;
-  // 已到点（准备日刚结束、战争刚开始的瞬间）别再挂计时器，否则会走成正计时
+  // 已到点（准备日刚结束、对战刚开始的瞬间）别再挂计时器，否则会走成正计时
   if (remain <= 0) { r2.addSpacer(); shade(t2(r2, prep ? "即将开战" : "即将结束", 10, TH.accent, "bold")); return target + 30000; }
   if (remain < 60000) { r2.addSpacer(); shade(t2(r2, "即将", 11, TH.text, "bold")); return target + 5000; }
   if (remain >= 864e5) {
@@ -1877,8 +1877,8 @@ async function warSettingsFlow() {
   const opts = [0, 5, 10, 15, 30, 60, 120];
   const cur = loadSettings().warAlert ?? 30;
   const a = new Alert();
-  a.title = "战争结束提醒";
-  a.message = `在部落战或联赛对战结束前收到提醒。\n当前：${cur ? "提前 " + cur + " 分钟" : "已关闭"}`;
+  a.title = "对战结束提醒";
+  a.message = `在部落对战或部落对战联赛结束前收到提醒。\n当前：${cur ? "提前 " + cur + " 分钟" : "已关闭"}`;
   for (const m of opts) a.addAction(m ? (m >= 60 ? `提前 ${m / 60} 小时` : `提前 ${m} 分钟`) : "关闭");
   a.addAction("自定义…");
   a.addCancelAction("取消");
@@ -1899,7 +1899,7 @@ async function apiKeyFlow() {
   const st = loadSettings();
   const a = new Alert();
   a.title = "备用 API 密钥（可选）";
-  a.message = "只有在战争数据加载不出来时才需要。\n\n1. 登录 developer.clashofclans.com\n2. 创建密钥并填入这个 IP：45.79.218.79\n3. 复制密钥并粘贴到这里。";
+  a.message = "只有在对战数据加载不出来时才需要。\n\n1. 登录 developer.clashofclans.com\n2. 创建密钥并填入这个 IP：45.79.218.79\n3. 复制密钥并粘贴到这里。";
   a.addTextField("粘贴密钥", st.apiKey || "");
   a.addAction("保存"); a.addDestructiveAction("删除密钥"); a.addCancelAction("取消");
   const i = await a.present();
@@ -1918,14 +1918,14 @@ async function warTestFlow() {
   const n = await scheduleWarAlerts(db);
   const t = new UITable(); t.showSeparators = true;
   const h = new UITableRow(); h.isHeader = true; h.height = 60;
-  h.addText("战争状态检查", `已排程 ${n} 条战争提醒 · 截图发给 Claude`);
+  h.addText("对战状态检查", `已排程 ${n} 条对战提醒 · 截图发给 Claude`);
   t.addRow(h);
   for (const a of accs) {
     const r = new UITableRow(); r.height = 92;
     const c = a.clan ? wars[a.clan.tag] : null, w = warFor(a, wars);
     const line = !a.clan ? (a.clanErr ? `查询失败：${a.clanErr}` : "未加入部落")
       : w ? `${warLabel(w)} · ${STATE_ZH[w.state] || w.state} · ${w.ours} vs ${w.theirs} · ${fmtClock(w.end)} 结束`
-      : `无进行中的战争 · ${c ? c.note : "未检查"}`;
+      : `无进行中的对战 · ${c ? c.note : "未检查"}`;
     const cell = r.addText(`${a.name}${a.clan ? "  ·  " + a.clan.name : ""}`, line);
     cell.subtitleFont = Font.systemFont(11);
     t.addRow(r);
@@ -1938,13 +1938,13 @@ async function warTestFlow() {
 // 导出时刻正在生效的加成（"boosts"：剩余秒数）。完成时间在这里通过模拟
 // 速度随时间变化算出来。
 //
-// 速度按“附加倍率”叠加：建筑工人药水 10 倍（+9）、建筑工人小食 2 倍（+1）
+// 速度按“附加倍率”叠加：建筑工人药水 10 倍（+9）、建筑工人大餐 2 倍（+1）
 // → 同时生效为 11 倍。研究药水 24 倍（+23）、研究浓汤 4 倍（+3）→ 27 倍。
-// 战宠药水 24 倍。建筑学徒 / 实验室助手在 1 小时的会话期间提供 +N 级加成，
+// 战宠药水 24 倍。建筑工人学徒 / 实验助手在 1 小时的会话期间提供 +N 级加成，
 // 药水不会加速它们。
 const BOOST_TYPES = {
   builderPotion: { name: "建筑工人药水", cat: "builder", extra: 9, emoji: "🧪", short: "药水" },
-  builderBite:   { name: "建筑工人小食", cat: "builder", extra: 1, emoji: "🍖", short: "小食" },
+  builderBite:   { name: "建筑工人大餐", cat: "builder", extra: 1, emoji: "🍖", short: "大餐" },
   researchPotion:{ name: "研究药水", cat: "lab",    extra: 23, emoji: "⚗️", short: "药水" },
   studySoup:     { name: "研究浓汤", cat: "lab",     extra: 3, emoji: "🍲", short: "浓汤" },
   petPotion:     { name: "战宠药水", cat: "pets",    extra: 23, emoji: "🐾", short: "药水" },
@@ -2006,7 +2006,7 @@ function boostKind(key) {
   return null;
 }
 
-// 一项升级属于哪个加成分支（主世界的强化改造使用建筑工人）。
+// 一项升级属于哪个加成分支（家乡的改装使用建筑工人）。
 function boostCat(it) {
   if (it.cat === "builder") return "builder";
   if (it.gear && it.src === "buildings") return "builder";
@@ -2066,7 +2066,7 @@ function recomputeEnds(acc) {
 
 function fmtShort(ms) { return fmtLeft(ms).split(" ").slice(0, 2).join(" "); }
 
-// 助手状态行："建筑工人学徒：野蛮人之王 · 实验助理：飞龙 59分 · 12小时后新工作日"
+// 助手状态行："建筑工人学徒：野蛮人之王 · 实验助手：飞龙 59分 · 12小时后新工作日"
 function helperLine(acc, now) {
   const h = acc.helpers;
   if (!h || (!h.apprentice && !h.assistant)) return null;
@@ -2078,13 +2078,13 @@ function helperLine(acc, now) {
     return `${label}：${itemName(it)}${working ? " " + fmtShort(it.helperEnd - now) : ""}`;
   };
   if (h.apprentice) parts.push(desc("builder", "建筑工人学徒"));
-  if (h.assistant) parts.push(desc("lab", "实验助理"));
+  if (h.assistant) parts.push(desc("lab", "实验助手"));
   const cd = Math.max(...Object.values(h).map(x => x.cooldownEnd || 0));
   if (cd > now) parts.push(`${fmtShort(cd - now)} 后进入新工作日`);
   return parts.join(" · ");
 }
 
-// 哥布林建筑工 / 哥布林研究员：进行中的升级比常规建筑工人 / 一个实验室更多。
+// 哥布林建筑工人 / 哥布林研究工人：进行中的升级比常规建筑工人 / 一个实验室更多。
 function goblinCounts(acc, now) {
   const total = builderCount(acc) || 0;
   const busy = activeAt(acc, "builder", now).length;
@@ -2141,7 +2141,7 @@ async function detailFlow(tag, uid) {
   const it = acc && (acc.items || []).find(i => i.uid === uid);
   if (!it) { await info("未找到", "这项升级已经不在最新同步数据里了。"); return; }
   const now = Date.now(), cat = boostCat(it);
-  const typeName = { builder: "建筑工人", lab: "实验室", pets: "战宠小屋", bb: it.gear ? "强化改造（建筑大师）" : "建筑大师基地", starlab: "星空实验室", other: "升级" }[it.cat] || "升级";
+  const typeName = { builder: "建筑工人", lab: "实验室", pets: "战宠小屋", bb: it.gear ? "改装（建筑大师）" : "建筑大师基地", starlab: "星空实验室", other: "升级" }[it.cat] || "升级";
   const boosts = cat ? activeBoosts(acc, cat, now) : [];
   const lines = [
     `剩余时间：${fmtHMS(it.end - now)}`,
@@ -2150,7 +2150,7 @@ async function detailFlow(tag, uid) {
     `加成：${boosts.length ? boosts.map(b => `${BOOST_TYPES[b.kind].name}（剩 ${fmtShort(b.to - now)}）`).join("、") : "无生效中的加成"}`,
   ];
   if (it.helperAssigned) {
-    const who = cat === "lab" ? "实验助理" : "建筑工人学徒";
+    const who = cat === "lab" ? "实验助手" : "建筑工人学徒";
     lines.push(`${who}：${it.helperEnd && it.helperEnd > now ? `工作中，剩 ${fmtShort(it.helperEnd - now)}` : "已指派"}`);
   }
   if (it.rawEnd && Math.abs(it.rawEnd - it.end) > 60000) lines.push(`无加成时：${fmtDate(it.rawEnd)}`);
@@ -2446,8 +2446,8 @@ async function menu(importMsg) {
       ["🖼️ 预览总览小组件", async () => { await buildWidget(loadDB(), "large").presentLarge(); }],
       [`🎨 主题：${THEMES[loadSettings().theme || "elixir"].name}`, themeFlow],
       [`📊 进度样式：${PROGRESS[loadSettings().progress] ? PROGRESS[loadSettings().progress] : PROGRESS.bars}`, progressFlow],
-      [`⚔️ 战争提醒：${(loadSettings().warAlert ?? 30) ? "提前 " + (loadSettings().warAlert ?? 30) + " 分钟" : "已关闭"}`, warSettingsFlow],
-      ["🧪 测试战争数据", warTestFlow],
+      [`⚔️ 对战提醒：${(loadSettings().warAlert ?? 30) ? "提前 " + (loadSettings().warAlert ?? 30) + " 分钟" : "已关闭"}`, warSettingsFlow],
+      ["🧪 测试对战数据", warTestFlow],
       [`🔑 备用 API 密钥：${(loadSettings().apiKey || "").trim() ? "已填写" : "未填写"}`, apiKeyFlow],
       ["🧪 测试图标（ClashKing）", iconTestFlow],
       ["🔔 发送一条测试通知", async () => { await notifyNow("部落冲突 追踪器", "通知工作正常 ✅"); }],
@@ -2539,7 +2539,7 @@ async function main() {
       await notifyNow(`✅ ${res.acc.name} 已同步`, summaryLine(res.acc, Date.now()));
     }
     Script.setShortcutOutput(msg || "剪贴板里没有新的部落冲突导出数据。");
-    // 保持后台运行时间短：战争数据和图片交给小组件与打开应用时去取。
+    // 保持后台运行时间短：对战数据和图片交给小组件与打开应用时去取。
     Script.complete();
     return;
   }

@@ -25,7 +25,7 @@ struct AppPreviewGalleryRenderer {
             .foregroundStyle(Color(red: 0.08, green: 0.1, blue: 0.13)).environment(\.colorScheme, .light)
         try save(gallery, to: directory.appendingPathComponent("theme-app-gallery.png"))
         let settings = VStack(alignment: .leading, spacing: 20) {
-            heading("冷却与免打扰", subtitle: "1.4.0 · 界面预览")
+            heading("冷却与免打扰", subtitle: "助手冷却提醒与每日免打扰时段")
             HStack(alignment: .top, spacing: 22) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("小时、分、秒 · 单行显示").font(.system(size: 15, weight: .semibold))

@@ -23,6 +23,27 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(a.upgrades[0].name, "加农炮")
         XCTAssertEqual(a.upgrades[0].targetLevel, 21)
     }
+    func testChineseNamesIncludeBothXBowsAndKeepPoisonSpell() {
+        let expected = [
+            1000021: "十字连弩", 1000081: "十字连弩", 1000047: "博仔棚屋", 1000065: "小博控制室",
+            4000031: "狂暴野蛮人", 4000190: "送葬者大雪怪", 4000195: "野蛮人弓箭手小队",
+            26000009: "毒药法术", 26000070: "疯狂蔓生法术", 90000011: "治疗胡须",
+            90000060: "反击卡组", 107000008: "滚木手"
+        ]
+        for (id, name) in expected {
+            XCTAssertEqual(ItemNames.chineseName(for: id), name, "data ID \(id)")
+        }
+    }
+    func testGuardianNameReachesCompletionNotification() throws {
+        var db = Database()
+        let a = try ExportParser.parse("""
+        {"tag":"#DEMO","buildings":[],"guardians":[{"data":107000008,"lvl":1,"timer":600}]}
+        """, now: now)
+        ExportParser.merge(a, into: &db)
+        let reminder = try XCTUnwrap(NotificationPlan.next(database: db, now: now).first)
+        XCTAssertTrue(reminder.title.contains("滚木手 升级完成"))
+        XCTAssertTrue(reminder.body.contains("滚木手 → 2 级"))
+    }
     func testGearUpDoesNotMoveBuilderToBuilderBase() throws {
         let item = try account().upgrades[0]
         XCTAssertTrue(item.geared)
@@ -211,6 +232,7 @@ final class CoreTests: XCTestCase {
         db.accounts["#ABC123"]?.clan = Clan(tag: war.clanTag, name: "A")
         let alerts = NotificationPlan.all(database: db, now: now).filter(\.war)
         XCTAssertEqual(alerts.count, 1)
+        XCTAssertEqual(alerts.first?.title, "部落对战联赛 将在 30 分钟后结束")
         XCTAssertEqual(alerts[0].date, now.addingTimeInterval(1800))
         XCTAssertEqual(NotificationPlan.all(database: db, now: now.addingTimeInterval(1900)).filter(\.war).count, 0)
         db.settings.warAlertMinutes = 0

@@ -114,17 +114,11 @@ enum CooldownKind: String, Codable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .clockTower: return "时光钟楼"
-        case .apprentice: return "建筑学徒"
-        case .assistant: return "研究助手"
+        case .apprentice: return "建筑工人学徒"
+        case .assistant: return "实验助手"
         }
     }
-    var subtitle: String {
-        switch self {
-        case .clockTower: return "夜世界"
-        case .apprentice: return "主世界 · 工人助手"
-        case .assistant: return "主世界 · 实验室助手"
-        }
-    }
+    var village: String { self == .clockTower ? UpgradeCategory.bb.title : "家乡" }
     var symbol: String {
         switch self {
         case .clockTower: return "clock.badge.checkmark"
@@ -294,7 +288,7 @@ struct War: Codable, Equatable {
     var theirsStars: Int
     var attacksPerMember: Int
     var members: [String: Int]
-    var title: String { type == "cwl" ? "联赛对战" : type == "friendly" ? "友谊赛" : "部落战" }
+    var title: String { type == "cwl" ? "部落对战联赛" : type == "friendly" ? "部落友谊战" : "部落对战" }
     func attacksLeft(for tag: String) -> Int? { members[tag].map { max(0, attacksPerMember - $0) } }
 }
 

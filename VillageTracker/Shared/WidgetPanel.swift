@@ -56,7 +56,9 @@ struct WidgetPanel: View {
                                         ForEach(section.items) { tile($0) }
                                     }
                                 } else {
-                                    VStack(spacing: 2.5) { ForEach(section.items) { row($0) } }
+                                    VStack(spacing: 2.5) {
+                                        ForEach(section.items) { row($0, panelWidth: geometry.size.width) }
+                                    }
                                 }
                             }
                         }
@@ -222,23 +224,29 @@ struct WidgetPanel: View {
         return ceil((text as NSString).size(withAttributes: [.font: font]).width)
     }
 
-    private func row(_ pair: WidgetUpgradeItem) -> some View {
+    private func row(_ pair: WidgetUpgradeItem, panelWidth: CGFloat) -> some View {
         let item = pair.upgrade, color = progressColor(item)
+        // Reserve space for long names and levels while keeping countdowns
+        // aligned across rows as their digits change.
+        let timerWidth = min(136, max(108, panelWidth - 192))
+        let compact = timerWidth < 136
+        let level = item.supercharge ? " · 充能" : (compact ? "→" : " → ") + String(item.targetLevel)
         return Group {
-            HStack(spacing: 5) {
+            HStack(spacing: compact ? 3 : 5) {
                 UpgradeIcon(item: item, color: theme == .clash ? Color(hex: 0x785329) : theme.color(for: item.category), size: 16)
                     .overlay {
                         if style == .rings {
                             Circle().trim(from: 0, to: item.progress(at: date)).stroke(color, lineWidth: 1.5).rotationEffect(.degrees(-90))
                         }
                     }
-                Text((accounts.count > 1 ? pair.account.name + " · " : "") + item.name + (item.supercharge ? " · 充能" : " → \(item.targetLevel)"))
-                    .font(.system(size: 11, weight: .semibold, design: theme.fontDesign)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                Text((accounts.count > 1 ? pair.account.name + " · " : "") + item.name + level)
+                    .font(.system(size: 11, weight: .semibold, design: theme.fontDesign)).lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 percent(item, color: color)
                 CountdownText(end: item.end, date: date, widget: !preview, widgetPreview: preview)
                     .font(.system(size: 10, weight: .semibold)).multilineTextAlignment(.trailing)
-                    .frame(width: 136, alignment: .trailing)
-            }.foregroundStyle(theme.rowForeground).padding(.horizontal, 7).padding(.bottom, 3).frame(height: theme.widgetRowHeight)
+                    .frame(width: timerWidth, alignment: .trailing)
+            }.foregroundStyle(theme.rowForeground).padding(.horizontal, compact ? 5 : 7).padding(.bottom, 3).frame(height: theme.widgetRowHeight)
                 .background { ThemeSurface(theme: theme) }
                 .overlay(alignment: .bottom) { rowProgress(item, color: color) }
                 .clipShape(ThemePanelShape(theme: theme))
@@ -251,7 +259,8 @@ struct WidgetPanel: View {
         return Group {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 3) {
-                    Text(item.name + " → \(item.targetLevel)").font(.system(size: 10, weight: .semibold, design: theme.fontDesign)).lineLimit(1)
+                    Text(item.name + " → \(item.targetLevel)").font(.system(size: 10, weight: .semibold, design: theme.fontDesign))
+                        .lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
                     percent(item, color: color)
                 }
@@ -293,7 +302,8 @@ struct WidgetPanel: View {
                 ForEach(Array(items.prefix(2))) { pair in
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 3) {
-                            Text(pair.upgrade.name + " → \(pair.upgrade.targetLevel)").font(.system(size: 10.5, weight: .semibold)).lineLimit(1)
+                            Text(pair.upgrade.name + " → \(pair.upgrade.targetLevel)").font(.system(size: 10.5, weight: .semibold))
+                                .lineLimit(1).minimumScaleFactor(0.8)
                             Spacer(minLength: 0)
                             percent(pair.upgrade, color: progressColor(pair.upgrade))
                         }
@@ -326,7 +336,7 @@ struct WidgetPanel: View {
                     ForEach(cooldowns) { cooldown in
                         HStack(spacing: 4) {
                             Image(systemName: cooldown.kind.symbol).frame(width: 10)
-                            Text(cooldown.kind.title).lineLimit(1)
+                            Text(cooldown.kind.title).lineLimit(1).minimumScaleFactor(0.85)
                             Spacer(minLength: 1)
                             CountdownText(end: cooldown.effectiveReadyAt, finishedText: "已就绪", date: date, widget: !preview, showsDays: false, widgetPreview: preview)
                         }.font(.system(size: 8, weight: .medium))
@@ -340,7 +350,7 @@ struct WidgetPanel: View {
                             HStack(spacing: 3) {
                                 Image(systemName: cooldown.kind.symbol).font(.system(size: 8))
                                 Text(cooldown.availableAt > date ? cooldown.kind.title + " · 升级中" : cooldown.kind.title)
-                                    .font(.system(size: 8.5, weight: .semibold)).lineLimit(1)
+                                    .font(.system(size: 8.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
                             }
                             CountdownText(end: cooldown.effectiveReadyAt, finishedText: "已就绪", date: date, widget: !preview, showsDays: false, widgetPreview: preview)
                                 .font(.system(size: 8, weight: .medium))

@@ -72,6 +72,22 @@ struct WidgetPreviewRenderer {
         if let tag = nightDB.settings.widgetAccountTag {
             nightDB.accounts[tag]?.upgrades.removeAll { [.builder, .lab, .pets].contains($0.category) }
         }
+        // Long localized names, two-digit levels and estimated progress compete
+        // for the same horizontal space on the narrowest test card.
+        var namesDB = Database()
+        let sample = try ExportParser.parse("""
+        {"tag":"#DEMO0157","timestamp":\(Int(date.timeIntervalSince1970) - 12600),
+         "buildings":[{"data":1000001,"lvl":19},{"data":1000015,"cnt":5},{"data":1000021,"lvl":10,"timer":186000}],
+         "guardians":[{"data":107000008,"lvl":1,"timer":59000}],
+         "spells":[{"data":26000009,"lvl":8,"timer":126000},{"data":26000070,"lvl":3,"timer":196000,"goblin":1}],
+         "units":[{"data":4000195,"lvl":10,"timer":229000}],
+         "buildings2":[{"data":1000065,"lvl":3,"timer":126500}],
+         "units2":[{"data":4000031,"lvl":17,"timer":133500}],
+         "boosts":{"clocktower_cooldown":18400},
+         "helpers":[{"data":124000000,"lvl":5,"helper_cooldown":28000},{"data":124000001,"lvl":6,"helper_cooldown":28000}]}
+        """, now: date)
+        ExportParser.merge(sample, into: &namesDB)
+        namesDB.settings.widgetAccountTag = sample.tag
         var reimportDB = database
         if let tag = reimportDB.settings.widgetAccountTag, var account = reimportDB.accounts[tag] {
             // A fresh Home Village upgrade can finish much later than every night upgrade.
@@ -90,6 +106,7 @@ struct WidgetPreviewRenderer {
         }
         let scenarios: [(String, Database, Double, Double, ProgressStyle)] = [
             ("narrow", database, 300, 354, .bars),
+            ("names-narrow", namesDB, 300, 354, .bars),
             ("boosts-narrow", boostedDB, 300, 354, .bars),
             ("boosts-wide", boostedDB, 390, 392, .bars),
             ("boosts-grid", boostedDB, 338, 354, .grid),
@@ -103,11 +120,11 @@ struct WidgetPreviewRenderer {
         }
         let layoutGallery = HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("主世界完成后 · 夜世界补位").font(.system(size: 14, weight: .semibold))
+                Text("家乡完成后 · 建筑大师基地补位").font(.system(size: 14, weight: .semibold))
                 panel(nightDB, at: date)
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("导入新升级后 · 主世界优先").font(.system(size: 14, weight: .semibold))
+                Text("导入新升级后 · 家乡优先").font(.system(size: 14, weight: .semibold))
                 panel(reimportDB, at: date)
             }
             VStack(alignment: .leading, spacing: 8) {

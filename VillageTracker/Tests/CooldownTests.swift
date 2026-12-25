@@ -34,6 +34,11 @@ final class CooldownTests: XCTestCase {
         XCTAssertEqual(plan.count, 3)
         XCTAssertEqual(plan.compactMap(\.cooldown), [.apprentice, .assistant, .clockTower])
         XCTAssertTrue(plan.allSatisfy { $0.title.contains("已就绪") })
+        XCTAssertEqual(plan.map(\.body), [
+            "家乡的建筑工人学徒冷却已结束，可以回到游戏使用。",
+            "家乡的实验助手冷却已结束，可以回到游戏使用。",
+            "建筑大师基地的时光钟楼冷却已结束，可以回到游戏使用。"
+        ])
         XCTAssertEqual(plan[0].date, now.addingTimeInterval(300))
     }
     func testClockTowerNotUsableWhileUpgrading() throws {

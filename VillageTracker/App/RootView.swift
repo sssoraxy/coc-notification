@@ -7,7 +7,7 @@ struct RootView: View {
     var body: some View {
         TabView(selection: $model.selectedTab) {
             NavigationStack { DashboardView() }.tabItem { Label("升级", systemImage: "hammer.fill") }.tag(0)
-            NavigationStack { WarsView() }.tabItem { Label("战争", systemImage: "shield.lefthalf.filled") }.tag(1)
+            NavigationStack { WarsView() }.tabItem { Label("部落对战", systemImage: "shield.lefthalf.filled") }.tag(1)
             NavigationStack { SettingsView() }.tabItem { Label("设置", systemImage: "gearshape.fill") }.tag(2)
         }
         .sheet(isPresented: $model.showImport) { ImportView() }
@@ -426,10 +426,12 @@ struct UpgradeDetailView: View {
                         Section("升级信息") {
                             LabeledContent("类别", value: item.category.title)
                             LabeledContent("数据同步", value: account.lastExport.formatted(date: .abbreviated, time: .standard))
-                            if item.goblin { Label("由哥布林工人 / 研究员负责", systemImage: "person.fill") }
+                            if item.goblin {
+                                Label(item.category == .lab ? "由哥布林研究工人负责" : "由哥布林建筑工人负责", systemImage: "person.fill")
+                            }
                             if item.helperAssigned { Label("已分配助手", systemImage: "person.fill.badge.plus") }
                             if let end = item.helperEnd { LabeledContent("本次助手工作结束", value: end.formatted(date: .omitted, time: .standard)) }
-                            if item.geared { Text("该建筑已强化，当前升级仍按主世界建筑计算。") }
+                            if item.geared { Text("该建筑已改装，当前升级仍按家乡建筑计算。") }
                             Text(item.durationEstimated ? "完整升级时长未知，进度条从首次导入估算；完成提醒使用导出的剩余时间计算。" : "进度条使用游戏资料中的升级时长估算，完成提醒使用导出的剩余时间计算。")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
@@ -452,7 +454,7 @@ struct UpgradeDetailView: View {
         if !model.notifications.allowed { return "尚未授权" }
         if !model.database.settings.notificationsEnabled { return "已暂停" }
         if let account = model.database.accounts[selection.tag], !account.notifications.allows(upgrade: item) {
-            return "已在管理通知中关闭夜世界提醒"
+            return "已在管理通知中关闭建筑大师基地提醒"
         }
         if model.database.settings.notificationQuietHours.contains(item.end) { return "完成时间在免打扰时段，不发送通知" }
         let scheduled = NotificationPlan.next(database: model.database, now: Date()).contains { $0.accountTag == selection.tag && abs($0.date.timeIntervalSince(item.end)) < 1 }
@@ -469,7 +471,9 @@ struct CooldownCard: View {
         HStack(spacing: 6) {
             ForEach(account.cooldowns) { cooldown in
                 VStack(spacing: 3) {
-                    Label(cooldown.kind.title, systemImage: cooldown.kind.symbol).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
+                    Label(cooldown.kind.title, systemImage: cooldown.kind.symbol)
+                        .font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.85)
                     if cooldown.effectiveReadyAt <= date {
                         Text("已就绪").font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(theme.readyColor(in: colorScheme)).frame(height: 16)
@@ -505,7 +509,8 @@ struct DashboardUpgradeRow: View {
                 HStack(alignment: .top, spacing: 4) {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 4) {
-                            Text(item.name).font(.system(size: 13, weight: .semibold, design: theme.fontDesign)).lineLimit(1)
+                            Text(item.name).font(.system(size: 13, weight: .semibold, design: theme.fontDesign))
+                                .lineLimit(1).minimumScaleFactor(0.8)
                             Text(item.supercharge ? "充能" : "→ \(item.targetLevel)").font(.system(size: 11)).foregroundStyle(.secondary)
                         }
                         CountdownText(end: completion, date: date, live: true).font(.system(size: 11, weight: .medium)).foregroundStyle(color)

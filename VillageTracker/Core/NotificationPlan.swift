@@ -43,7 +43,7 @@ enum NotificationPlan {
                 let second = Int64(ceil(cooldown.effectiveReadyAt.timeIntervalSince1970))
                 plan.append(PlannedNotification(id: "\(prefix)cooldown|\(account.tag)|\(cooldown.kind.rawValue)|\(second)",
                     date: Date(timeIntervalSince1970: Double(second)), title: "\(account.name)：\(cooldown.kind.title) 已就绪",
-                    body: "\(cooldown.kind.title)的冷却已结束，可以回到游戏使用。\(cooldown.kind.subtitle)。",
+                    body: "\(cooldown.kind.village)的\(cooldown.kind.title)冷却已结束，可以回到游戏使用。",
                     accountTag: account.tag, cooldown: cooldown.kind))
             }
         }

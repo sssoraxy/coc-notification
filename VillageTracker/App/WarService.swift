@@ -35,7 +35,7 @@ final class WarService {
                 try SharedStore.update { database in
                     if cache.war == nil, cache.note.contains("暂未收录"),
                        var previous = database.wars[clan.tag], let war = previous.war, war.end > Date() {
-                        previous.note = "本次公开查询未获得新数据，显示上次战争记录。"
+                        previous.note = "本次公开查询未获得新数据，显示上次部落对战记录。"
                         database.wars[clan.tag] = previous
                     } else { database.wars[clan.tag] = cache }
                 }
@@ -51,6 +51,6 @@ final class WarService {
     }
     private func networkMessage(_ error: Error) -> String {
         if let error = error as? WarAPIError { return error.localizedDescription }
-        return "暂时无法安全连接战争服务，请稍后刷新；已有记录会保留。"
+        return "暂时无法安全连接部落对战服务，请稍后刷新；已有记录会保留。"
     }
 }

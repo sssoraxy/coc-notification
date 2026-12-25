@@ -127,7 +127,7 @@ final class NotificationService {
         }
         let content = UNMutableNotificationContent()
         content.title = cooldown ? "冷却完成通知测试 ⏱" : "升级完成通知测试 🔨"
-        content.body = cooldown ? "这是冷却提醒测试。时光钟楼、建筑学徒和研究助手就绪时，会使用同样的系统通知提醒。" : "系统通知已送达。导入村庄后，升级完成时将使用同样的方式提醒你。"
+        content.body = cooldown ? "这是冷却提醒测试。\(CooldownKind.clockTower.title)、\(CooldownKind.apprentice.title)和\(CooldownKind.assistant.title)就绪时，会使用同样的系统通知提醒。" : "系统通知已送达。导入村庄后，升级完成时将使用同样的方式提醒你。"
         content.sound = .default
         content.categoryIdentifier = cooldown ? "COOLDOWN_READY" : "UPGRADE_COMPLETE"
         content.userInfo = ["fireTime": fireDate.timeIntervalSince1970]

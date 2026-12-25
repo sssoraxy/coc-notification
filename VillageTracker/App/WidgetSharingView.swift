@@ -66,7 +66,7 @@ struct WidgetSharingView: View {
     }
     private var diagnosticText: String {
         """
-        COC小助手 \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.0") 小组件诊断
+        COC小助手 \(UpdateService.shared.current.text) 小组件诊断
         主应用：\(Bundle.main.bundleIdentifier ?? "未知")
         桌面扩展：\(SharedStore.widgetBundleIdentifier ?? "未找到")
         共享组：\(SharedStore.groupID)
