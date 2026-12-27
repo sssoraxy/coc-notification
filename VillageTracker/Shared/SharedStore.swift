@@ -10,22 +10,46 @@ enum SharedStore {
               let entitlements = plist["Entitlements"] as? [String: Any] else { return [] }
         return (entitlements["com.apple.security.application-groups"] as? [String] ?? []).filter { !$0.contains("*") }
     }
+    private static var applicationBundleURL: URL {
+        let bundleURL = Bundle.main.bundleURL
+        return bundleURL.pathExtension == "appex"
+            ? bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+            : bundleURL
+    }
+    private static var applicationBundleIdentifier: String {
+        let infoURL = applicationBundleURL.appendingPathComponent("Info.plist")
+        guard let data = try? Data(contentsOf: infoURL),
+              let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return "VillageTracker" }
+        return info["CFBundleIdentifier"] as? String ?? "VillageTracker"
+    }
+    private static var widgetBundleURL: URL? { applicationBundleURL.appendingPathComponent("PlugIns/VillageTrackerWidget.appex") }
     static let profileGroupIDs = groups(inProfile: Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"))
-    private static var widgetBundleURL: URL? { Bundle.main.builtInPlugInsURL?.appendingPathComponent("VillageTrackerWidget.appex") }
+    static var appProfileGroupIDs: [String] { groups(inProfile: applicationBundleURL.appendingPathComponent("embedded.mobileprovision")) }
     static var widgetProfileGroupIDs: [String] { groups(inProfile: widgetBundleURL?.appendingPathComponent("embedded.mobileprovision")) }
+    static var mutuallyAuthorizedProfileGroupIDs: [String] {
+        let widgetGroups = Set(widgetProfileGroupIDs)
+        return appProfileGroupIDs.filter(widgetGroups.contains)
+    }
     static var widgetBundleIdentifier: String? {
         guard let url = widgetBundleURL?.appendingPathComponent("Info.plist"), let data = try? Data(contentsOf: url),
               let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return nil }
         return info["CFBundleIdentifier"] as? String
     }
     private static var groupCandidates: [String] {
-        let profile = profileGroupIDs
-        let relevant = profile.filter { $0.contains("villagetracker") || $0.hasSuffix(configuredGroupID.replacingOccurrences(of: "group.", with: "")) }
-        return [configuredGroupID] + relevant.filter { $0 != configuredGroupID } + (profile.count == 1 && !relevant.contains(profile[0]) && profile[0] != configuredGroupID ? profile : [])
+        SharedGroupPlan.candidates(
+            configuredGroupID: configuredGroupID,
+            appProfileGroupIDs: appProfileGroupIDs,
+            widgetProfileGroupIDs: widgetProfileGroupIDs
+        )
     }
     private static let sharedLocation: (id: String, url: URL)? = {
         for id in groupCandidates {
-            if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) { return (id, url) }
+            if let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) {
+                let url = id == configuredGroupID
+                    ? container
+                    : container.appendingPathComponent(applicationBundleIdentifier, isDirectory: true)
+                return (id, url)
+            }
         }
         return nil
     }()
@@ -50,10 +74,11 @@ enum SharedStore {
         return try read(location.url.appendingPathComponent("database.json"))
     }
     static func loadGameDataPatch() -> GameDataPatch? {
+        let embedded = GameDataPatch.embedded
         guard let file = try? directory().appendingPathComponent("game-data.json"),
               let data = try? Data(contentsOf: file),
-              let patch = GameDataPatchClient.decode(data) else { return nil }
-        return patch
+              let stored = GameDataPatchClient.decode(data) else { return embedded }
+        return GameDataPatch.installed(stored: stored, embedded: embedded)
     }
     static func saveGameDataPatch(_ patch: GameDataPatch) throws {
         let file = try directory().appendingPathComponent("game-data.json")

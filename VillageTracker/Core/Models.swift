@@ -41,6 +41,7 @@ struct Upgrade: Codable, Identifiable, Equatable {
     var goblin = false
     var helperAssigned = false
     var helperEnd: Date?
+    var helperRecurrent: Bool?
 
     var name: String { ItemNames.chineseName(for: dataID) ?? ItemNames.englishName(for: dataID) ?? "\(category.title) #\(dataID)" }
     var label: String { supercharge ? "\(name) · 超级充能" : "\(name) → \(targetLevel) 级" }
@@ -100,6 +101,7 @@ struct Boost: Codable, Identifiable, Equatable {
 struct Helper: Codable, Equatable {
     var level: Int
     var cooldownEnd: Date?
+    var cooldownKnown: Bool?
 }
 
 struct ClockTower: Codable, Equatable {

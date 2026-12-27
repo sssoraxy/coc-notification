@@ -53,7 +53,8 @@ if not widget_info["CFBundleIdentifier"].startswith(app_info["CFBundleIdentifier
 
 version = app_info["CFBundleShortVersionString"]
 variant = "SideStore" if arguments.sidestore else "resign"
-destination = root / "dist" / f"VillageTracker-{version}-{variant}.ipa"
+filename = f"COC 小助手-{version}.ipa" if arguments.sidestore else f"VillageTracker-{version}-resign.ipa"
+destination = root / "dist" / filename
 destination.parent.mkdir(exist_ok=True)
 
 with tempfile.TemporaryDirectory(prefix="ipa-stage-", dir=root / "build") as temporary:

@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v13)],
     products: [.library(name: "VillageCore", targets: ["VillageCore"])],
     targets: [
-        .target(name: "VillageCore", path: "Core"),
+        .target(name: "VillageCore", path: "Core", resources: [.copy("GameData")]),
         .testTarget(name: "VillageCoreTests", dependencies: ["VillageCore"], path: "Tests")
     ]
 )

@@ -57,8 +57,10 @@ enum ExportParser {
                 item.geared = row.contains { $0.key.lowercased().contains("gear") && number($0.value) != 0 }
                 item.supercharge = row.contains { $0.key.lowercased().contains("supercharge") && !($0.value is NSNull) }
                 item.goblin = row.contains { $0.key.lowercased().contains("goblin") && number($0.value) != 0 }
-                item.helperAssigned = number(row["helper_recurrent"]) != 0 || helperTimer > 0
+                let helperRecurrent = number(row["helper_recurrent"]) != 0
+                item.helperAssigned = helperRecurrent || helperTimer > 0
                 item.helperEnd = helperTimer > 0 ? exported.addingTimeInterval(helperTimer) : nil
+                item.helperRecurrent = helperRecurrent
                 account.upgrades.append(item)
             }
         }
@@ -92,7 +94,10 @@ enum ExportParser {
         for row in json["helpers"] as? [[String: Any]] ?? [] {
             guard let kind = helperIDs[int(row["data"])] else { continue }
             let cooldown = min(number(row["helper_cooldown"]), 365 * 86400)
-            account.helpers[kind] = Helper(level: max(1, int(row["lvl"])), cooldownEnd: cooldown > 0 ? exported.addingTimeInterval(cooldown) : nil)
+            let cooldownKnown = row["helper_cooldown"].map { !($0 is NSNull) } ?? false
+            account.helpers[kind] = Helper(level: max(1, int(row["lvl"])),
+                                           cooldownEnd: cooldown > 0 ? exported.addingTimeInterval(cooldown) : nil,
+                                           cooldownKnown: cooldownKnown)
         }
         account.name = account.defaultName
         return account

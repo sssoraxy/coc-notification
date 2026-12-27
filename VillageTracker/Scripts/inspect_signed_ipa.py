@@ -210,6 +210,9 @@ def inspect_bundle(bundle, scratch):
     result["unauthorized_app_groups"] = unauthorized
     if unauthorized:
         issues.append("signed_app_group_not_authorized_by_profile")
+    configured_group = info.get("AppGroupIdentifier")
+    if configured_group and configured_group not in entitlements.get(GROUPS, []):
+        issues.append("configured_app_group_missing_from_signature")
     if info.get("AppGroupIdentifier") not in effective.get(GROUPS, []):
         issues.append("configured_app_group_not_authorized_by_profile")
     # A matching content signature does not establish certificate trust.
@@ -235,6 +238,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ipa", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--fail-on-issues", action="store_true", help="Return failure when the selected signing checks find issues.")
     args = parser.parse_args()
     report = {"ipa": args.ipa.name, "sha256": hashlib.sha256(args.ipa.read_bytes()).hexdigest(),
               "inspected_at": datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(),
@@ -261,11 +265,31 @@ def main():
             raise ValueError("Expected exactly one main application")
         bundles = [apps[0], *sorted((apps[0] / "PlugIns").glob("*.appex"))]
         report["bundles"] = [inspect_bundle(bundle, scratch) for bundle in bundles]
+        report["bundle_relationship_issues"] = []
+        if len(bundles) != 2:
+            report["bundle_relationship_issues"].append("expected_one_widget_extension")
+        else:
+            app_info = plistlib.loads((bundles[0] / "Info.plist").read_bytes())
+            widget_info = plistlib.loads((bundles[1] / "Info.plist").read_bytes())
+            if widget_info["CFBundleIdentifier"] != app_info["CFBundleIdentifier"] + ".widget":
+                report["bundle_relationship_issues"].append("widget_bundle_identifier_does_not_match_app")
+            if widget_info.get("AppGroupIdentifier") != app_info.get("AppGroupIdentifier"):
+                report["bundle_relationship_issues"].append("app_and_widget_configure_different_app_groups")
+            app_profile = report["bundles"][0].get("profile") or {}
+            widget_profile = report["bundles"][1].get("profile") or {}
+            app_team = (app_profile.get("xml_identity_and_groups") or {}).get(TEAM)
+            widget_team = (widget_profile.get("xml_identity_and_groups") or {}).get(TEAM)
+            if app_team and widget_team and app_team != widget_team:
+                report["bundle_relationship_issues"].append("app_and_widget_use_different_teams")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     print(f"Saved diagnostic report: {args.output}")
     for bundle in report["bundles"]:
         print(bundle["bundle"], ", ".join(bundle["issues"]) or "No issues in selected checks")
+    if report.get("bundle_relationship_issues"):
+        print("Bundle relationship:", ", ".join(report["bundle_relationship_issues"]))
+    if args.fail_on_issues and (report.get("bundle_relationship_issues") or any(bundle["issues"] for bundle in report["bundles"])):
+        raise SystemExit("Signed IPA failed App ID, App Group, identity, or provisioning checks")
 
 
 if __name__ == "__main__":

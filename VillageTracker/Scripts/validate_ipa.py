@@ -28,7 +28,8 @@ version = config["MARKETING_VERSION"]
 build = config["CURRENT_PROJECT_VERSION"]
 log_suffix = f"v{version}-b{build}"
 variant = "SideStore" if arguments.sidestore else "resign"
-ipa = root / "dist" / f"VillageTracker-{version}-{variant}.ipa"
+ipa_name = f"COC 小助手-{version}.ipa" if arguments.sidestore else f"VillageTracker-{version}-resign.ipa"
+ipa = root / "dist" / ipa_name
 build_log = root / "build" / f"device-build-{log_suffix}.log"
 core_log = root / "build" / f"core-tests-{log_suffix}.log"
 counts = re.findall(r"Executed (\d+) tests?, with (\d+) failures", core_log.read_text())
@@ -87,7 +88,11 @@ with tempfile.TemporaryDirectory(prefix=f"validate-ipa-b{build}-", dir=root / "b
         info = plistlib.loads((bundle / "Info.plist").read_bytes())
         expected_id = config["APP_BUNDLE_IDENTIFIER"] + (".widget" if index else "")
         assert info["CFBundleIdentifier"] == expected_id
-        assert info["CFBundleDisplayName"] == ("VillageTracker" if arguments.sidestore else "COC小助手")
+        if arguments.sidestore:
+            expected_display_name = "VillageTracker"
+        else:
+            expected_display_name = "COC小助手" if index == 0 else "COC 小助手"
+        assert info["CFBundleDisplayName"] == expected_display_name
         assert info["CFBundleShortVersionString"] == version
         assert info["CFBundleVersion"] == build
         assert info["MinimumOSVersion"] == config["IPHONEOS_DEPLOYMENT_TARGET"]

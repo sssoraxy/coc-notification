@@ -19,6 +19,19 @@ enum BoostEngine {
         if let helper, let end = item.helperEnd, end > origin {
             intervals.append(Interval(start: origin, end: end, extra: Double(helper.level)))
         }
+        if item.helperRecurrent == true, let helper {
+            // A helper works for one hour, then becomes available again on a 23-hour cycle.
+            let helperWindow = 3600.0
+            let helperPeriod = 23 * helperWindow
+            let latestUsefulStart = origin.addingTimeInterval(item.rawSeconds)
+            if let firstStart = helper.cooldownEnd ?? (helper.cooldownKnown == true ? origin : nil), firstStart >= origin {
+                var start = firstStart
+                while start < latestUsefulStart {
+                    intervals.append(Interval(start: start, end: start.addingTimeInterval(helperWindow), extra: Double(helper.level)))
+                    start = start.addingTimeInterval(helperPeriod)
+                }
+            }
+        }
         let marks = Set(intervals.flatMap { [$0.start, $0.end] }.filter { $0 > origin }).sorted()
         var work = item.rawSeconds, time = origin
         for next in marks {

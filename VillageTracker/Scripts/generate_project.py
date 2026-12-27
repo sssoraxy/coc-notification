@@ -33,6 +33,7 @@ ui_tests = sorted((ROOT / "VillageTracker/UITests").glob("*.swift"))
 all_sources = core + shared + app + widget + ui_tests
 source_refs = {path: file(str(path.relative_to(ROOT)), "sourcecode.swift") for path in all_sources}
 assets = file("VillageTracker/Resources/Assets.xcassets", "folder.assetcatalog")
+game_data = file("VillageTracker/Core/GameData", "folder")
 icons = [file(str(path.relative_to(ROOT)), "image.png") for path in sorted((ROOT / "VillageTracker/Resources/Icons").glob("*.png"))]
 privacy = file("VillageTracker/Resources/PrivacyInfo.xcprivacy", "text.xml")
 config_ref = file("VillageTracker/Config/Shared.xcconfig", "text.xcconfig")
@@ -50,7 +51,7 @@ for target, sources in [("Widget", core + shared + widget), ("App", core + share
     source_phase = add("sources:" + target, f"{{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = {refs(builds)}; runOnlyForDeploymentPostprocessing = 0; }}")
     # Standalone PNG icons avoid actool booting the simulator runtime during
     # device-only builds on this machine. Keep the asset catalog as editable source.
-    resources = [privacy] + (icons if is_app else [])
+    resources = [privacy, game_data] + (icons if is_app else [])
     resource_builds = [add("resource:" + target + res, f"{{isa = PBXBuildFile; fileRef = {res}; }}") for res in resources]
     resource_phase = add("resources:" + target, f"{{isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = {refs(resource_builds)}; runOnlyForDeploymentPostprocessing = 0; }}")
     framework_phase = add("frameworks:" + target, "{isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; }")
@@ -105,7 +106,10 @@ add("target:UITests", f"{{isa = PBXNativeTarget; buildConfigurationList = {test_
 
 groups = []
 for name, paths in [("Core", core), ("Shared", shared), ("App", app), ("Widget", widget), ("UITests", ui_tests)]:
-    groups.append(add("group:" + name, f"{{isa = PBXGroup; children = {refs([source_refs[p] for p in paths])}; name = {name}; sourceTree = \"<group>\"; }}"))
+    children = [source_refs[path] for path in paths]
+    if name == "Core":
+        children.append(game_data)
+    groups.append(add("group:" + name, f"{{isa = PBXGroup; children = {refs(children)}; name = {name}; sourceTree = \"<group>\"; }}"))
 groups.append(add("group:Resources", f"{{isa = PBXGroup; children = {refs([assets, privacy] + icons)}; name = Resources; sourceTree = \"<group>\"; }}"))
 groups.append(add("group:Config", f"{{isa = PBXGroup; children = {refs([config_ref] + config_files)}; name = Config; sourceTree = \"<group>\"; }}"))
 products_group = add("group:Products", f"{{isa = PBXGroup; children = {refs(products)}; name = Products; sourceTree = \"<group>\"; }}")

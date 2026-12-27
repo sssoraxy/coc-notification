@@ -45,9 +45,10 @@ struct WidgetSharingView: View {
             Section("诊断信息") {
                 LabeledContent("当前包名", value: Bundle.main.bundleIdentifier ?? "未知")
                 LabeledContent("应用组", value: SharedStore.groupID)
-                LabeledContent("描述文件应用组", value: SharedStore.profileGroupIDs.isEmpty ? "未发现声明" : SharedStore.profileGroupIDs.joined(separator: "\n"))
+                LabeledContent("主应用描述文件应用组", value: SharedStore.appProfileGroupIDs.isEmpty ? "未发现声明" : SharedStore.appProfileGroupIDs.joined(separator: "\n"))
                 LabeledContent("桌面扩展包名", value: SharedStore.widgetBundleIdentifier ?? "未找到扩展")
                 LabeledContent("扩展描述文件应用组", value: SharedStore.widgetProfileGroupIDs.isEmpty ? "未发现声明" : SharedStore.widgetProfileGroupIDs.joined(separator: "\n"))
+                LabeledContent("双方共同授权应用组", value: SharedStore.mutuallyAuthorizedProfileGroupIDs.isEmpty ? "没有共同授权" : SharedStore.mutuallyAuthorizedProfileGroupIDs.joined(separator: "\n"))
             }.font(.caption).textSelection(.enabled)
         }.navigationTitle("小组件共享检查").navigationBarTitleDisplayMode(.inline).onAppear { check() }
     }
@@ -74,6 +75,7 @@ struct WidgetSharingView: View {
         应用内账号：\(model.database.accounts.count)，共享账号：\(sharedCount.map(String.init) ?? "无法读取")
         主应用描述文件应用组：\(SharedStore.profileGroupIDs.joined(separator: ", "))
         扩展描述文件应用组：\(SharedStore.widgetProfileGroupIDs.joined(separator: ", "))
+        双方共同授权应用组：\(SharedStore.mutuallyAuthorizedProfileGroupIDs.joined(separator: ", "))
         小组件最近读取：\(lastRead.map { $0.date.formatted(date: .numeric, time: .standard) + " / " + ($0.kind ?? "未知") + " / \($0.accounts) 个账号" } ?? "无记录")
         账号列表最近查询：\(queryRead.map { $0.date.formatted(date: .numeric, time: .standard) + " / \($0.accounts) 个账号" } ?? "无记录")
         已添加卡片：\(installedCards.joined(separator: ", "))

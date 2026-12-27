@@ -13,12 +13,13 @@ app = root / "build/Simulator/Build/Products/Debug-iphonesimulator/VillageTracke
 config = dict(re.findall(r"^(\w+)\s*=\s*(.+)$", (root / "VillageTracker/Config/Shared.xcconfig").read_text(), re.MULTILINE))
 for bundle in (app, app / "PlugIns/VillageTrackerWidget.appex"):
     info = plistlib.loads((bundle / "Info.plist").read_bytes())
+    info_name = "App-Info.plist" if bundle == app else "Widget-Info.plist"
     expected = {
         "CFBundleShortVersionString": config["MARKETING_VERSION"].strip(),
         "CFBundleVersion": config["CURRENT_PROJECT_VERSION"].strip(),
         "CFBundleIdentifier": config["APP_BUNDLE_IDENTIFIER"].strip() + ("" if bundle == app else ".widget"),
         "AppGroupIdentifier": config["APP_GROUP_IDENTIFIER"].strip(),
-        "CFBundleDisplayName": plistlib.loads((root / "VillageTracker/Config/App-Info.plist").read_bytes())["CFBundleDisplayName"],
+        "CFBundleDisplayName": plistlib.loads((root / "VillageTracker/Config" / info_name).read_bytes())["CFBundleDisplayName"],
     }
     for key, value in expected.items():
         if info.get(key) != value:

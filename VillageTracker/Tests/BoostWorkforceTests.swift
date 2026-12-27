@@ -167,6 +167,67 @@ final class BoostWorkforceTests: XCTestCase {
         XCTAssertEqual(account.upgrades.first { $0.category == .starlab }?.end, now.addingTimeInterval(360))
         XCTAssertEqual(account.upgrades.first { $0.category == .builder }?.end, now.addingTimeInterval(7200))
     }
+    func testApprenticeRecurrentSessionsReduceLongBuilderUpgradeForecastAfterReimport() throws {
+        let first = try helperExport(timestamp: now, source: "buildings", itemID: 1000008, helperID: 124000000,
+                                     helperLevel: 8, remaining: 72 * 3600, activeHelper: 3600, cooldown: 22 * 3600)
+        var database = Database()
+        XCTAssertTrue(ExportParser.merge(first, into: &database))
+        XCTAssertEqual(database.accounts[first.tag]?.upgrades.first?.end, now.addingTimeInterval(48 * 3600))
+
+        let nextTime = now.addingTimeInterval(3600)
+        let next = try helperExport(timestamp: nextTime, source: "buildings", itemID: 1000008, helperID: 124000000,
+                                    helperLevel: 8, remaining: 63 * 3600, activeHelper: 0, cooldown: 21 * 3600)
+        XCTAssertTrue(ExportParser.merge(next, into: &database))
+        let upgrade = try XCTUnwrap(database.accounts[next.tag]?.upgrades.first)
+        XCTAssertEqual(upgrade.duration, 72 * 3600, accuracy: 0.1)
+        XCTAssertEqual(upgrade.end, now.addingTimeInterval(48 * 3600))
+        XCTAssertEqual(upgrade.end.timeIntervalSince(nextTime), 47 * 3600, accuracy: 0.1)
+    }
+    func testAssistantRecurrentSessionsReduceLongResearchUpgradeForecast() throws {
+        var account = try helperExport(timestamp: now, source: "units", itemID: 4000008, helperID: 124000001,
+                                       helperLevel: 4, remaining: 72 * 3600, activeHelper: 3600, cooldown: 22 * 3600)
+        XCTAssertEqual(account.upgrades.first?.category, .lab)
+        XCTAssertEqual(account.upgrades.first?.helperEnd, now.addingTimeInterval(3600))
+        XCTAssertEqual(account.helpers["assistant"]?.level, 4)
+        BoostEngine.recompute(&account)
+        XCTAssertEqual(account.upgrades.first?.end, now.addingTimeInterval(60 * 3600))
+    }
+    func testRecurrentHelperReadyAtExportStartsFromKnownZeroCooldown() throws {
+        var account = try helperExport(timestamp: now, source: "buildings", itemID: 1000008, helperID: 124000000,
+                                       helperLevel: 8, remaining: 72 * 3600, activeHelper: 0, cooldown: 0)
+        BoostEngine.recompute(&account)
+        XCTAssertEqual(account.upgrades.first?.end, now.addingTimeInterval(48 * 3600))
+    }
+    func testOneShotHelperSessionDoesNotScheduleRecurrentBoosts() throws {
+        var account = try helperExport(timestamp: now, source: "buildings", itemID: 1000008, helperID: 124000000,
+                                       helperLevel: 8, remaining: 72 * 3600, activeHelper: 3600, cooldown: 22 * 3600, recurrent: false)
+        XCTAssertEqual(account.upgrades.first?.helperEnd, now.addingTimeInterval(3600))
+        XCTAssertEqual(account.helpers["apprentice"]?.level, 8)
+        BoostEngine.recompute(&account)
+        XCTAssertEqual(account.upgrades.first?.end, now.addingTimeInterval(64 * 3600))
+    }
+    func testPreviouslyStoredUpgradeWithoutRecurrenceFieldStillDecodes() throws {
+        let account = try helperExport(timestamp: now, source: "buildings", itemID: 1000008, helperID: 124000000,
+                                       helperLevel: 8, remaining: 72 * 3600, activeHelper: 3600, cooldown: 22 * 3600)
+        var stored = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(account)) as? [String: Any])
+        var upgrades = try XCTUnwrap(stored["upgrades"] as? [[String: Any]])
+        upgrades[0].removeValue(forKey: "helperRecurrent")
+        stored["upgrades"] = upgrades
+        let oldData = try JSONSerialization.data(withJSONObject: stored)
+        let restored = try JSONDecoder().decode(Account.self, from: oldData)
+        XCTAssertTrue(restored.upgrades.first?.helperAssigned == true)
+        XCTAssertNil(restored.upgrades.first?.helperRecurrent)
+    }
+    private func helperExport(timestamp: Date, source: String, itemID: Int, helperID: Int, helperLevel: Int,
+                              remaining: Double, activeHelper: Double, cooldown: Double, recurrent: Bool = true) throws -> Account {
+        let item: [String: Any] = ["data": itemID, "lvl": 1, "timer": remaining,
+                                   "helper_timer": activeHelper, "helper_recurrent": recurrent]
+        let helper: [String: Any] = ["data": helperID, "lvl": helperLevel, "helper_cooldown": cooldown]
+        let root: [String: Any] = ["tag": "#HELPER", "timestamp": timestamp.timeIntervalSince1970,
+                                   source: [item], "helpers": [helper]]
+        let data = try JSONSerialization.data(withJSONObject: root, options: [.sortedKeys])
+        return try ExportParser.parse(String(decoding: data, as: UTF8.self), now: timestamp)
+    }
     func testWidgetReservesHeightForEveryBoostAndUpdatesAtClockTowerExpiry() throws {
         var account = try self.account()
         account.clockTower = ClockTower(level: 10, boostEnd: now.addingTimeInterval(400))

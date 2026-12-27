@@ -19,7 +19,10 @@ enum AssetCache {
         let identifier = key(item) as NSString
         if let cached = icons.object(forKey: identifier) { return cached.image }
         guard let directory = try? SharedStore.directory() else { return nil }
-        let image = UIImage(contentsOfFile: directory.appendingPathComponent("icons/\(identifier).png").path)
+        let stored = UIImage(contentsOfFile: directory.appendingPathComponent("icons/\(identifier).png").path)
+        let bundled = Bundle.main.url(forResource: identifier as String, withExtension: "png", subdirectory: "GameData/icons")
+            .flatMap { UIImage(contentsOfFile: $0.path) }
+        let image = stored ?? bundled
         let cost = image.map { Int($0.size.width * $0.size.height * $0.scale * $0.scale) * 4 } ?? 1
         icons.setObject(CachedIcon(image), forKey: identifier, cost: cost)
         return image

@@ -53,6 +53,30 @@ struct GameDataPatch: Codable, Equatable, Sendable {
         icons = try c.decodeIfPresent([String: String].self, forKey: .icons) ?? [:]
     }
 
+    static var embedded: GameDataPatch? {
+        #if SWIFT_PACKAGE
+        let bundle = Bundle.module
+        #else
+        let bundle = Bundle.main
+        #endif
+        guard let url = bundle.url(forResource: "game-data", withExtension: "json", subdirectory: "GameData"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return GameDataPatchClient.decode(data)
+    }
+
+    static func installed(stored: GameDataPatch?, embedded: GameDataPatch?) -> GameDataPatch? {
+        switch (stored, embedded) {
+        case let (.some(stored), .some(embedded)):
+            return stored.version >= embedded.version ? stored : embedded
+        case let (.some(stored), .none):
+            return stored
+        case let (.none, .some(embedded)):
+            return embedded
+        case (.none, .none):
+            return nil
+        }
+    }
+
     var isValid: Bool {
         schema == Self.supportedSchema && version > 0
     }

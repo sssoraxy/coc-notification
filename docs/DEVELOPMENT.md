@@ -43,7 +43,13 @@ python3 VillageTracker/Scripts/package_ipa.py --sidestore
 bash VillageTracker/Scripts/build_signed.sh YOUR_TEAM_ID com.example.villagetracker group.com.example.villagetracker
 ```
 
-签名导出放在 `dist/signed/`。不要将自己的 Team 信息、证书、描述文件或设备清单提交到仓库。
+企业分发使用 Enterprise 描述文件时，把最后一个参数设为 `enterprise`。例如运行：
+
+```bash
+bash VillageTracker/Scripts/build_signed.sh YOUR_TEAM_ID com.example.villagetracker group.com.example.villagetracker enterprise
+```
+
+应用组必须已在该团队注册，并同时授权给主应用与 `com.example.villagetracker.widget` 扩展。构建脚本会检查导出的 IPA 是否为两个 bundle 分别签入匹配的应用身份和应用组，并在授权不完整时以失败结束。签名导出放在 `dist/signed/`，签名诊断放在 `build/signed-ipa-signing.json`。不要将自己的 Team 信息、证书、描述文件或设备清单提交到仓库。
 
 ## 核心测试
 
@@ -61,7 +67,7 @@ swift test --package-path VillageTracker --scratch-path build/CoreTests --jobs 2
 
 ## 发布与更新检测
 
-正式版本使用 `vX.Y.Z` 格式的 tag，例如 `v1.5.7`；Release 标题使用 `COC小助手 1.5.7`。内部 build 号只用于应用构建，不写入 tag 和 Release 标题。发布文案见 `docs/RELEASE_NOTES_1.5.7.md`，外观变动统一写「优化了 UI」。
+正式版本使用 `vX.Y.Z` 格式的 tag，例如 `v1.5.8`；Release 标题使用 `COC小助手 1.5.8`。内部 build 号只用于应用构建，不写入 tag 和 Release 标题。发布文案见 `docs/RELEASE_NOTES_1.5.8.md`，外观变动统一写「优化了 UI」。
 
 关于页会并行检查 GitHub 最新正式 Release 和 jsDelivr 的 `testingcf`、`gcore` 两条 CDN 线路。成功检查间隔为六小时，手动检查不受此间隔限制；连接失败会保留上次结果。CDN 线路读取独立 `release-info` 分支的 `latest.json`，不读取源码分支。
 

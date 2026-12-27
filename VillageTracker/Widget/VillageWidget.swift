@@ -76,13 +76,13 @@ struct VillageWidgetView: View {
         Group {
             if entry.placeholder {
                 VStack(alignment: .leading, spacing: 10) {
-                    Label("COC小助手", systemImage: "hammer.fill").font(.headline)
+                    Label("COC 小助手", systemImage: "hammer.fill").font(.headline)
                     Text("等待载入村庄").font(.subheadline)
                     Text("先在应用导入数据并选择账号").font(.caption).foregroundStyle(.secondary)
                 }.padding(16).unredacted()
             } else if let error = entry.error {
                 VStack(alignment: .leading, spacing: 10) {
-                    Label("COC小助手", systemImage: "hammer.fill").font(.headline)
+                    Label("COC 小助手", systemImage: "hammer.fill").font(.headline)
                     Label("小组件扩展已启动", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.green)
                     Text(error).font(.caption).foregroundStyle(.secondary).lineLimit(family == .systemSmall ? 3 : 6)
                 }.padding(16)
@@ -102,7 +102,7 @@ struct CurrentVillageWidget: Widget {
     let kind = "VillageTrackerCurrentV2"
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: CurrentVillageProvider()) { entry in VillageWidgetView(entry: entry) }
-            .configurationDisplayName("COC小助手 · 当前账号")
+            .configurationDisplayName("COC 小助手 · 当前账号")
             .description("跟随应用首页选择的账号，查看分组升级、加速与冷却。")
             .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
             .contentMarginsDisabled()
@@ -115,7 +115,7 @@ struct ConfigurableVillageWidget: Widget {
         AppIntentConfiguration(kind: kind, intent: VillageWidgetIntent.self, provider: ConfigurableVillageProvider()) { entry in
             VillageWidgetView(entry: entry)
         }
-        .configurationDisplayName("COC小助手 · 自选账号")
+        .configurationDisplayName("COC 小助手 · 自选账号")
         .description("为这张卡片单独选择村庄账号、主题和进度样式。")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
