@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 root = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser(description="Validate the current device IPA.")
-parser.add_argument("--sidestore", action="store_true", help="Validate the ASCII-named SideStore variant.")
+parser.add_argument("--sidestore", action="store_true", help="Validate the SideStore-compatible IPA variant.")
 arguments = parser.parse_args()
 config = {}
 for line in (root / "VillageTracker/Config/Shared.xcconfig").read_text().splitlines():
@@ -28,7 +28,7 @@ version = config["MARKETING_VERSION"]
 build = config["CURRENT_PROJECT_VERSION"]
 log_suffix = f"v{version}-b{build}"
 variant = "SideStore" if arguments.sidestore else "resign"
-ipa_name = f"COC 小助手-{version}.ipa" if arguments.sidestore else f"VillageTracker-{version}-resign.ipa"
+ipa_name = f"VillageTracker-{version}.ipa" if arguments.sidestore else f"VillageTracker-{version}-resign.ipa"
 ipa = root / "dist" / ipa_name
 build_log = root / "build" / f"device-build-{log_suffix}.log"
 core_log = root / "build" / f"core-tests-{log_suffix}.log"

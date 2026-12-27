@@ -8,7 +8,7 @@
 
 本版内置已发布的 11 级铁匠铺升级资料和专属图标，新安装无需手动应用这次热更新；同时改进助手循环加速预测和小组件共享兼容性。
 
-[下载 SideStore 安装包](https://github.com/sssoraxy/coc-notification/releases/download/v1.5.8/COC-1.5.8.ipa) · [SHA-256 校验文件](https://github.com/sssoraxy/coc-notification/releases/download/v1.5.8/SHA256SUMS-1.5.8.txt) · [全部版本](https://github.com/sssoraxy/coc-notification/releases) · [反馈问题](https://github.com/sssoraxy/coc-notification/issues)
+[下载 SideStore 安装包](https://github.com/sssoraxy/coc-notification/releases/download/v1.5.8/VillageTracker-1.5.8.ipa) · [SHA-256 校验文件](https://github.com/sssoraxy/coc-notification/releases/download/v1.5.8/SHA256SUMS-1.5.8.txt) · [全部版本](https://github.com/sssoraxy/coc-notification/releases) · [反馈问题](https://github.com/sssoraxy/coc-notification/issues)
 
 旧版用户首次迁移请从本仓库安装 1.5.3，之后应用内更新会使用本仓库。
 

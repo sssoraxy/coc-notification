@@ -19,7 +19,7 @@ source_app = root / "build/Device/Build/Products/Release-iphoneos/VillageTracker
 extension_path = Path("PlugIns/VillageTrackerWidget.appex")
 codesign = "/usr/bin/codesign"
 parser = argparse.ArgumentParser(description="Package a device app for re-signing.")
-parser.add_argument("--sidestore", action="store_true", help="Use an ASCII display name for Apple ID signing.")
+parser.add_argument("--sidestore", action="store_true", help="Use the SideStore-compatible display name and IPA filename.")
 arguments = parser.parse_args()
 
 
@@ -53,7 +53,7 @@ if not widget_info["CFBundleIdentifier"].startswith(app_info["CFBundleIdentifier
 
 version = app_info["CFBundleShortVersionString"]
 variant = "SideStore" if arguments.sidestore else "resign"
-filename = f"COC 小助手-{version}.ipa" if arguments.sidestore else f"VillageTracker-{version}-resign.ipa"
+filename = f"VillageTracker-{version}.ipa" if arguments.sidestore else f"VillageTracker-{version}-resign.ipa"
 destination = root / "dist" / filename
 destination.parent.mkdir(exist_ok=True)
 
