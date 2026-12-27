@@ -28,7 +28,7 @@
 
 ### 使用 SideStore 自签
 
-1. 从 [Releases](https://github.com/sssoraxy/coc-notification/releases) 下载文件名以 `-SideStore.ipa` 结尾的安装包，保存到 iPhone 的「文件」中。
+1. 从 [Releases](https://github.com/sssoraxy/coc-notification/releases) 下载当前版本的 IPA 安装包，保存到 iPhone 的「文件」中。
 2. 打开已配置好的 SideStore，使用添加应用的入口选择 IPA，并按 SideStore 的要求完成签名安装。
 3. 如果询问是否保留应用扩展，选择保留，桌面小组件需要该扩展。
 4. 第一次打开应用时，允许通知；在「设置」中点击「5 秒后发送测试通知」，随后返回桌面或锁屏检查。
