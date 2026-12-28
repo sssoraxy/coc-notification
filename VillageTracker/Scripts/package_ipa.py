@@ -19,7 +19,7 @@ source_app = root / "build/Device/Build/Products/Release-iphoneos/VillageTracker
 extension_path = Path("PlugIns/VillageTrackerWidget.appex")
 codesign = "/usr/bin/codesign"
 parser = argparse.ArgumentParser(description="Package a device app for re-signing.")
-parser.add_argument("--sidestore", action="store_true", help="Use the SideStore-compatible display name and IPA filename.")
+parser.add_argument("--sidestore", action="store_true", help="Use the VillageTracker IPA filename for SideStore.")
 arguments = parser.parse_args()
 
 
@@ -61,12 +61,6 @@ with tempfile.TemporaryDirectory(prefix="ipa-stage-", dir=root / "build") as tem
     stage = Path(temporary)
     app = stage / "Payload/VillageTracker.app"
     shutil.copytree(source_app, app)
-    if arguments.sidestore:
-        for bundle in (app, app / extension_path):
-            info_file = bundle / "Info.plist"
-            info = plistlib.loads(info_file.read_bytes())
-            info["CFBundleDisplayName"] = "VillageTracker"
-            info_file.write_bytes(plistlib.dumps(info))
     entitlements_file = stage / "AppGroups.plist"
     entitlements = {"com.apple.security.application-groups": [app_info["AppGroupIdentifier"]]}
     entitlements_file.write_bytes(plistlib.dumps(entitlements))

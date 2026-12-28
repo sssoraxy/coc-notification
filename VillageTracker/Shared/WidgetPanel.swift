@@ -91,7 +91,7 @@ struct WidgetPanel: View {
             ThemeEmblem(theme: theme, size: family == .systemSmall ? 23 : 28)
                 .padding(.top, 2)
             VStack(alignment: .leading, spacing: 2) {
-                Text("COC 小助手").font(.system(size: 8, weight: .semibold, design: theme.fontDesign)).foregroundStyle(theme.secondaryForeground)
+                Text("COC小助手").font(.system(size: 8, weight: .semibold, design: theme.fontDesign)).foregroundStyle(theme.secondaryForeground)
                 Text(singleAccount?.name ?? "全部村庄 · \(accounts.count) 个账号")
                     .font(.system(size: family == .systemLarge ? 17 : 13, weight: .bold, design: theme.fontDesign)).lineLimit(1).minimumScaleFactor(0.8)
             }

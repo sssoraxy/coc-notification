@@ -88,11 +88,7 @@ with tempfile.TemporaryDirectory(prefix=f"validate-ipa-b{build}-", dir=root / "b
         info = plistlib.loads((bundle / "Info.plist").read_bytes())
         expected_id = config["APP_BUNDLE_IDENTIFIER"] + (".widget" if index else "")
         assert info["CFBundleIdentifier"] == expected_id
-        if arguments.sidestore:
-            expected_display_name = "VillageTracker"
-        else:
-            expected_display_name = "COC小助手" if index == 0 else "COC 小助手"
-        assert info["CFBundleDisplayName"] == expected_display_name
+        assert info["CFBundleDisplayName"] == "COC小助手"
         assert info["CFBundleShortVersionString"] == version
         assert info["CFBundleVersion"] == build
         assert info["MinimumOSVersion"] == config["IPHONEOS_DEPLOYMENT_TARGET"]

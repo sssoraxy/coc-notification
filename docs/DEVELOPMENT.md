@@ -31,7 +31,7 @@ bash VillageTracker/Scripts/build_unsigned.sh
 python3 VillageTracker/Scripts/package_ipa.py --sidestore
 ```
 
-它只在打包副本中将主应用和扩展的系统显示名称设为 `VillageTracker`，以兼容 App ID 名称注册。源码配置和应用内部中文文案保持原样。
+打包副本保留主应用和小组件的 `COC小助手` 显示名称。`VillageTracker` 仅用于 IPA 文件名和 app bundle 目录名。
 SideStore 发布包统一命名为 `VillageTracker-<version>.ipa`，发布校验文件中的文件名应与 IPA 完全一致。
 
 公开发布前，还应检查 IPA 的文件与二进制内容。签名证书、描述文件、设备标识、真实数据和本机路径都不应随发布包公开。建议在使用通用路径的临时构建目录中生成公开版本，并移除二进制的调试符号。

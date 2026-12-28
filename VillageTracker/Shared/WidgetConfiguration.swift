@@ -66,7 +66,7 @@ enum WidgetStyleChoice: String, AppEnum {
 }
 
 struct VillageWidgetIntent: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "COC 小助手卡片"
+    static var title: LocalizedStringResource = "COC小助手卡片"
     static var description = IntentDescription("选择已导入的村庄或「全部村庄」，并设置卡片外观。")
     @Parameter(title: "村庄账号") var account: VillageEntity?
     @Parameter(title: "主题", default: .automatic) var theme: WidgetThemeChoice
