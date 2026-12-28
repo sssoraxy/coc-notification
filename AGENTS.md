@@ -15,7 +15,7 @@ Read this file before starting every application update or release. Check each i
 - Keep the installed main app and widget display names as `COC小助手` with no space. The IPA filename is `VillageTracker-<version>.ipa`. Never rewrite `CFBundleDisplayName` to `VillageTracker` while packaging. Keep the current-account and self-selected-account widget configurations distinguishable in their configuration names.
 - Preserve the shared-container compatibility logic in `VillageTracker/Core/SharedGroupPlan.swift` and `VillageTracker/Shared/SharedStore.swift`. The app and widget must use an App Group authorized for both signed bundles.
 - Keep README version links, `docs/RELEASE_NOTES_<version>.md`, and `docs/DEVELOPMENT.md` aligned with the release being prepared. Do not publish a release before its notes and IPA are ready.
-- For SideStore packages, use `VillageTracker` only in the app bundle filename and IPA filename. Keep `CFBundleDisplayName` as `COC小助手` for both the main app and widget. Name the local IPA and GitHub Release asset `VillageTracker-<version>.ipa`.
+- For SideStore packages, keep `CFBundleDisplayName` as `COC小助手` for both the main app and widget. Name the local IPA and GitHub Release asset `VillageTracker-<version>.ipa`.
 
 ## Validation and publication
 
