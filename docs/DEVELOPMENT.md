@@ -68,7 +68,7 @@ swift test --package-path VillageTracker --scratch-path build/CoreTests --jobs 2
 
 ## 发布与更新检测
 
-正式版本使用 `vX.Y.Z` 格式的 tag，例如 `v1.5.8`；Release 标题使用 `COC小助手 1.5.8`，SideStore IPA 使用 `VillageTracker-1.5.8.ipa`。内部 build 号只用于应用构建，不写入 tag 和 Release 标题。发布文案见 `docs/RELEASE_NOTES_1.5.8.md`，外观变动统一写「优化了 UI」。
+正式版本使用 `vX.Y.Z` 格式的 tag，例如 `v1.5.9`；Release 标题使用 `COC小助手 1.5.9`，SideStore IPA 使用 `VillageTracker-1.5.9.ipa`。内部 build 号只用于应用构建，不写入 tag 和 Release 标题。发布文案见 `docs/RELEASE_NOTES_1.5.9.md`，外观变动统一写「优化了 UI」。
 
 关于页会并行检查 GitHub 最新正式 Release 和 jsDelivr 的 `testingcf`、`gcore` 两条 CDN 线路。成功检查间隔为六小时，手动检查不受此间隔限制；连接失败会保留上次结果。CDN 线路读取独立 `release-info` 分支的 `latest.json`，不读取源码分支。
 

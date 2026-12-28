@@ -4,11 +4,11 @@
 
 应用根据你在游戏中复制的「数据导出」工作。日常升级提醒无需填写 API 密钥，也无需保持应用在前台运行。
 
-**当前版本 1.5.8 · 支持 iOS / iPadOS 17 及以上**
+**当前版本 1.5.9 · 支持 iOS / iPadOS 17 及以上**
 
-本版内置已发布的 11 级铁匠铺升级资料和专属图标，新安装无需手动应用这次热更新；同时改进助手循环加速预测和小组件共享兼容性。
+修复小组件首次加载与读取诊断问题，并优化桌面卡片预览布局。
 
-[下载 SideStore 安装包](https://github.com/sssoraxy/coc-notification/releases/download/v1.5.8/VillageTracker-1.5.8.ipa) · [SHA-256 校验文件](https://github.com/sssoraxy/coc-notification/releases/download/v1.5.8/SHA256SUMS-1.5.8.txt) · [全部版本](https://github.com/sssoraxy/coc-notification/releases) · [反馈问题](https://github.com/sssoraxy/coc-notification/issues)
+[下载 SideStore 安装包](https://github.com/sssoraxy/coc-notification/releases/download/v1.5.9/VillageTracker-1.5.9.ipa) · [SHA-256 校验文件](https://github.com/sssoraxy/coc-notification/releases/download/v1.5.9/SHA256SUMS-1.5.9.txt) · [全部版本](https://github.com/sssoraxy/coc-notification/releases) · [反馈问题](https://github.com/sssoraxy/coc-notification/issues)
 
 旧版用户首次迁移请从本仓库安装 1.5.3，之后应用内更新会使用本仓库。
 
@@ -181,7 +181,12 @@ App 内时光钟楼、建筑工人学徒和实验助手的冷却只显示小时�
 
 ## 版本更新
 
-**1.5.8**
+**1.5.9**
+
+- 改进小组件首次加载与数据更新，导入后分别请求当前账号和自选账号小组件重载；共享检查分别记录两种小组件的加载阶段和读取错误。
+- 优化桌面卡片预览页布局，提供村庄、主题、进度样式选择，并集中查看小、中、大三种尺寸。
+
+**1.5.8（2026-12-27）**
 
 - 改进建筑工人学徒和实验助手的重复加速预测，持续分配时按后续循环计算升级完成时间，单次分配只计算当前一轮。
 - 改进小组件共享容器选择，主应用和小组件使用签名描述文件共同授权的 App Group 读写数据。

@@ -1,4 +1,15 @@
 import AppIntents
+import WidgetKit
+
+enum WidgetTimelineRefresh {
+    static let currentKind = "VillageTrackerCurrentV2"
+    static let configurableKind = "VillageTrackerConfiguredV2"
+
+    static func reloadAllWidgets() {
+        WidgetCenter.shared.reloadTimelines(ofKind: currentKind)
+        WidgetCenter.shared.reloadTimelines(ofKind: configurableKind)
+    }
+}
 
 struct VillageEntity: AppEntity {
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "村庄账号"
@@ -28,9 +39,14 @@ struct VillageQuery: EntityStringQuery {
     static func accounts() -> [VillageEntity] {
         // AppEntity already routes options through its EntityQuery. A second
         // custom options provider adds a separate configuration callback path.
-        guard let database = try? SharedStore.loadShared() else { return [.current, .all] }
-        SharedStore.recordWidgetQuery(accounts: database.accounts.count)
-        return [.current, .all] + database.orderedAccounts.map { VillageEntity(id: $0.tag, name: $0.name) }
+        do {
+            let database = try SharedStore.loadShared()
+            SharedStore.recordWidgetQuery(accounts: database.accounts.count)
+            return [.current, .all] + database.orderedAccounts.map { VillageEntity(id: $0.tag, name: $0.name) }
+        } catch {
+            SharedStore.recordWidgetQuery(accounts: 0, error: error.localizedDescription)
+            return [.current, .all]
+        }
     }
 }
 

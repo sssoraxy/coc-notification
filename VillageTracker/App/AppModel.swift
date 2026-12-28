@@ -90,7 +90,7 @@ final class AppModel: ObservableObject {
             showImport = false
             selectedTab = 0
             // The shared snapshot is saved; don't delay widget reload behind notifications.
-            WidgetCenter.shared.reloadAllTimelines()
+            WidgetTimelineRefresh.reloadAllWidgets()
             // Scheduling is deliberately before all network/image work.
             notifications = await NotificationService.shared.synchronize()
             if changed {
@@ -111,7 +111,7 @@ final class AppModel: ObservableObject {
             #else
             notifications = await NotificationService.shared.synchronize()
             #endif
-            WidgetCenter.shared.reloadAllTimelines()
+            WidgetTimelineRefresh.reloadAllWidgets()
             if let error = notifications.error { message = error }
         } catch { message = error.localizedDescription }
     }
@@ -120,7 +120,7 @@ final class AppModel: ObservableObject {
         do {
             try SharedStore.update { WidgetAccountSelection.select(tag, in: &$0) }
             load()
-            WidgetCenter.shared.reloadAllTimelines()
+            WidgetTimelineRefresh.reloadAllWidgets()
         } catch { message = error.localizedDescription }
     }
     func refreshOnline(force: Bool = false) async {
@@ -136,11 +136,11 @@ final class AppModel: ObservableObject {
             load()
             notifications = await NotificationService.shared.synchronize()
             try Task.checkCancellation()
-            WidgetCenter.shared.reloadAllTimelines()
+            WidgetTimelineRefresh.reloadAllWidgets()
             await ResourceService.refresh(force: force)
             try Task.checkCancellation()
             load()
-            WidgetCenter.shared.reloadAllTimelines()
+            WidgetTimelineRefresh.reloadAllWidgets()
         }
         if let error { message = error.localizedDescription }
     }
@@ -178,7 +178,7 @@ final class AppModel: ObservableObject {
             await ResourceService.refresh(force: false, forceIconKeys: Set(patch.icons.keys), skipRemoteStaticData: skipStatic)
             withAnimation(.easeOut(duration: 0.2)) { pendingHotUpdate = nil }
             load()
-            WidgetCenter.shared.reloadAllTimelines()
+            WidgetTimelineRefresh.reloadAllWidgets()
             let note = patch.summary.trimmingCharacters(in: .whitespacesAndNewlines)
             showToast(note.isEmpty ? "游戏资料热更新完成" : "已热更新：\(note)")
         } catch {

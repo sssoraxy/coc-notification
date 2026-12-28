@@ -120,21 +120,34 @@ enum SharedStore {
         var bundleID: String
         var kind: String?
         var stage: String?
+        var error: String?
     }
-    static func recordWidgetRead(accounts: Int, kind: String? = nil, stage: String? = nil) {
-        recordActivity(accounts: accounts, kind: kind, stage: stage, file: "widget-read.json")
+    static func recordWidgetRead(accounts: Int, kind: String? = nil, stage: String? = nil, error: String? = nil) {
+        if let kind {
+            recordActivity(accounts: accounts, kind: kind, stage: stage, error: error, file: "widget-read-\(kind).json")
+        }
+        recordActivity(accounts: accounts, kind: kind, stage: stage, error: error, file: "widget-read.json")
     }
-    static func recordWidgetQuery(accounts: Int) {
-        recordActivity(accounts: accounts, kind: "configurable", stage: "account-query", file: "widget-query.json")
+    static func recordWidgetQuery(accounts: Int, error: String? = nil) {
+        let stage = error == nil ? "account-query" : "account-query-error"
+        recordActivity(accounts: accounts, kind: "configurable", stage: stage, error: error, file: "widget-query.json")
     }
-    private static func recordActivity(accounts: Int, kind: String?, stage: String?, file: String) {
+    private static func recordActivity(accounts: Int, kind: String?, stage: String?, error: String?, file: String) {
         guard let shared = sharedLocation else { return }
-        let status = WidgetRead(date: Date(), groupID: shared.id, accounts: accounts, bundleID: Bundle.main.bundleIdentifier ?? "", kind: kind, stage: stage)
+        let status = WidgetRead(date: Date(), groupID: shared.id, accounts: accounts, bundleID: Bundle.main.bundleIdentifier ?? "", kind: kind, stage: stage, error: error)
         if let data = try? JSONEncoder().encode(status) { try? data.write(to: shared.url.appendingPathComponent(file), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
     }
     static func lastWidgetRead() -> WidgetRead? {
         guard let shared = sharedLocation, let data = try? Data(contentsOf: shared.url.appendingPathComponent("widget-read.json")) else { return nil }
         return try? JSONDecoder().decode(WidgetRead.self, from: data)
+    }
+    static func lastWidgetRead(kind: String) -> WidgetRead? {
+        guard let shared = sharedLocation else { return nil }
+        let file = shared.url.appendingPathComponent("widget-read-\(kind).json")
+        if let data = try? Data(contentsOf: file), let read = try? JSONDecoder().decode(WidgetRead.self, from: data) {
+            return read
+        }
+        return lastWidgetRead().flatMap { $0.kind == kind ? $0 : nil }
     }
     static func lastWidgetQuery() -> WidgetRead? {
         guard let shared = sharedLocation, let data = try? Data(contentsOf: shared.url.appendingPathComponent("widget-query.json")) else { return nil }

@@ -14,7 +14,7 @@ struct ImportVillageIntent: AppIntent {
             WidgetAccountSelection.select(parsed.tag, in: &database)
             return changed
         }
-        WidgetCenter.shared.reloadAllTimelines()
+        WidgetTimelineRefresh.reloadAllWidgets()
         let report = await NotificationService.shared.synchronize()
         if !changed { return .result(dialog: "这份数据已导入，当前数据未改变。") }
         if let error = report.error { throw TrackerError.message("数据已保存，但通知排程失败：\(error)") }

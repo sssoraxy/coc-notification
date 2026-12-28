@@ -24,7 +24,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                     try await WarService.shared.refresh()
                     try Task.checkCancellation()
                     _ = await NotificationService.shared.synchronize()
-                    WidgetCenter.shared.reloadAllTimelines()
+                    WidgetTimelineRefresh.reloadAllWidgets()
                     task.setTaskCompleted(success: true)
                 } catch { task.setTaskCompleted(success: false) }
             }
@@ -60,7 +60,7 @@ struct VillageTrackerApp: App {
                     // not changed. Refresh independently of online requests so
                     // returning to the Home Screen does not leave an old snapshot.
                     if phase == .active || phase == .background {
-                        WidgetCenter.shared.reloadAllTimelines()
+                        WidgetTimelineRefresh.reloadAllWidgets()
                     }
                     if phase == .active { Task { await model.activate() } }
                     if phase == .background { AppDelegate.scheduleBackgroundRefresh() }

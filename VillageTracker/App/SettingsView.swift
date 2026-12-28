@@ -69,7 +69,6 @@ struct SettingsView: View {
                     ForEach(ProgressStyle.allCases) { Text($0.title).tag($0) }
                 }
                 NavigationLink("预览桌面卡片") { WidgetPreviewView() }
-                NavigationLink("添加小组件与自动化教程") { GuideView() }
                 NavigationLink("小组件共享检查") { WidgetSharingView() }
                 if !SharedStore.hasSharedContainer {
                     Label("小组件共享未授权", systemImage: "exclamationmark.triangle")

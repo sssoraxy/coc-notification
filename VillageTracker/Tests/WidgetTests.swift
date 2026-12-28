@@ -36,6 +36,34 @@ final class WidgetTests: XCTestCase {
         WidgetAccountSelection.select(nil, in: &database)
         XCTAssertNil(WidgetAccountSelection.tag(for: nil, in: database))
     }
+    func testConfiguredAccountTimelineUsesLatestJSONAndDropsCompletedUpgrades() throws {
+        var database = Database()
+        let first = try ExportParser.parse("""
+        {"tag":"#A","timestamp":1800000000,"buildings":[{"data":1000008,"lvl":20,"timer":120}]}
+        """, now: now)
+        XCTAssertTrue(ExportParser.merge(first, into: &database))
+
+        let refreshed = try ExportParser.parse("""
+        {"tag":"#A","timestamp":1800000010,"buildings":[{"data":1000008,"lvl":21,"timer":600}]}
+        """, now: now.addingTimeInterval(10))
+        XCTAssertTrue(ExportParser.merge(refreshed, into: &database))
+        let selectedTag = try XCTUnwrap(WidgetAccountSelection.tag(for: "#A", in: database))
+        let selectedAccount = try XCTUnwrap(database.accounts[selectedTag])
+        XCTAssertEqual(selectedAccount.upgrades.map(\.targetLevel), [22])
+        XCTAssertEqual(selectedAccount.upgrades.first?.end, refreshed.lastExport.addingTimeInterval(600))
+
+        let dates = WidgetTimelineSchedule.dates(database: database, accountTag: selectedTag,
+                                                 from: refreshed.lastExport, dynamicCountdown: true)
+        XCTAssertTrue(dates.contains(refreshed.lastExport.addingTimeInterval(5 * 60)))
+        XCTAssertTrue(dates.contains(refreshed.lastExport.addingTimeInterval(601)))
+
+        let completed = try ExportParser.parse("""
+        {"tag":"#A","timestamp":1800000020,"buildings":[]}
+        """, now: now.addingTimeInterval(20))
+        XCTAssertTrue(ExportParser.merge(completed, into: &database))
+        XCTAssertTrue(WidgetListPlan.items(accounts: [try XCTUnwrap(database.accounts[selectedTag])],
+                                           at: completed.lastExport).isEmpty)
+    }
     func testOldSettingsDecodeWithoutWidgetSelection() throws {
         let text = """
         {"theme":"elixir","progress":"bars","notificationsEnabled":true,"warAlertMinutes":30,"confirmImport":true}

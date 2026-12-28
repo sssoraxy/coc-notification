@@ -3,7 +3,8 @@ import WidgetKit
 
 struct WidgetSharingView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var lastRead: SharedStore.WidgetRead?
+    @State private var currentRead: SharedStore.WidgetRead?
+    @State private var configurableRead: SharedStore.WidgetRead?
     @State private var sharedCount: Int?
     @State private var queryRead: SharedStore.WidgetRead?
     @State private var installedCards: [String] = []
@@ -17,16 +18,12 @@ struct WidgetSharingView: View {
                 LabeledContent("应用内账号", value: "\(model.database.accounts.count)")
                 LabeledContent("共享账号", value: sharedCount.map(String.init) ?? "无法读取")
                 LabeledContent("桌面当前账号", value: model.database.settings.widgetAccountTag.flatMap { model.database.accounts[$0]?.name } ?? "全部村庄")
-                if let lastRead {
-                    LabeledContent("小组件最近读取", value: lastRead.date.formatted(date: .abbreviated, time: .standard))
-                    LabeledContent("小组件读取账号", value: "\(lastRead.accounts)")
-                    if let kind = lastRead.kind { LabeledContent("最近读取卡片", value: kind == "current" ? "当前账号" : "自选账号") }
-                } else {
-                    LabeledContent("小组件最近读取", value: "暂无记录")
-                }
+                widgetReadStatus(title: "当前账号", read: currentRead)
+                widgetReadStatus(title: "自选账号", read: configurableRead)
                 if let queryRead {
                     LabeledContent("账号列表最近查询", value: queryRead.date.formatted(date: .abbreviated, time: .standard))
                     LabeledContent("查询账号数", value: "\(queryRead.accounts)")
+                    if let error = queryRead.error { Text(error).font(.caption).foregroundStyle(.orange) }
                 }
                 LabeledContent("已添加卡片", value: installedCards.isEmpty ? "未读取到" : installedCards.joined(separator: "、"))
                 if let problem { Text(problem).font(.caption).foregroundStyle(.orange) }
@@ -34,7 +31,7 @@ struct WidgetSharingView: View {
                     do {
                         try SharedStore.migrateLocalAccountsIfNeeded()
                         model.load()
-                        WidgetCenter.shared.reloadAllTimelines()
+                        WidgetTimelineRefresh.reloadAllWidgets()
                         check()
                         model.showToast(SharedStore.hasSharedContainer ? "已请求刷新，稍后可重新检查小组件读取记录。" : "应用与小组件暂时无法共享数据，请检查安装配置。")
                     } catch { problem = error.localizedDescription }
@@ -55,7 +52,8 @@ struct WidgetSharingView: View {
     private func check() {
         do { sharedCount = try SharedStore.loadShared().accounts.count; problem = nil }
         catch { sharedCount = nil; problem = error.localizedDescription }
-        lastRead = SharedStore.lastWidgetRead()
+        currentRead = SharedStore.lastWidgetRead(kind: "current")
+        configurableRead = SharedStore.lastWidgetRead(kind: "configurable")
         queryRead = SharedStore.lastWidgetQuery()
         WidgetCenter.shared.getCurrentConfigurations { result in
             Task { @MainActor in
@@ -76,10 +74,50 @@ struct WidgetSharingView: View {
         主应用描述文件应用组：\(SharedStore.profileGroupIDs.joined(separator: ", "))
         扩展描述文件应用组：\(SharedStore.widgetProfileGroupIDs.joined(separator: ", "))
         双方共同授权应用组：\(SharedStore.mutuallyAuthorizedProfileGroupIDs.joined(separator: ", "))
-        小组件最近读取：\(lastRead.map { $0.date.formatted(date: .numeric, time: .standard) + " / " + ($0.kind ?? "未知") + " / \($0.accounts) 个账号" } ?? "无记录")
-        账号列表最近查询：\(queryRead.map { $0.date.formatted(date: .numeric, time: .standard) + " / \($0.accounts) 个账号" } ?? "无记录")
+        当前账号小组件：\(readSummary(currentRead))
+        自选账号小组件：\(readSummary(configurableRead))
+        账号列表最近查询：\(queryReadSummary)
         已添加卡片：\(installedCards.joined(separator: ", "))
         \(problem ?? "")
         """
+    }
+    @ViewBuilder
+    private func widgetReadStatus(title: String, read: SharedStore.WidgetRead?) -> some View {
+        if let read {
+            LabeledContent("\(title)卡片最近阶段", value: stageDescription(read.stage))
+            LabeledContent("\(title)卡片最近读取", value: read.date.formatted(date: .abbreviated, time: .standard))
+            LabeledContent("\(title)卡片读取账号", value: "\(read.accounts)")
+            if let error = read.error { Text(error).font(.caption).foregroundStyle(.orange) }
+        } else {
+            LabeledContent("\(title)卡片最近阶段", value: "暂无记录")
+        }
+    }
+    private func readSummary(_ read: SharedStore.WidgetRead?) -> String {
+        guard let read else { return "无记录" }
+        let date = read.date.formatted(date: .numeric, time: .standard)
+        let error = read.error.map { " / 错误：\($0)" } ?? ""
+        return "\(date) / \(stageDescription(read.stage)) / \(read.accounts) 个账号\(error)"
+    }
+    private var queryReadSummary: String {
+        guard let queryRead else { return "无记录" }
+        let date = queryRead.date.formatted(date: .numeric, time: .standard)
+        let error = queryRead.error.map { " / 错误：\($0)" } ?? ""
+        return "\(date) / \(queryRead.accounts) 个账号\(error)"
+    }
+    private func stageDescription(_ stage: String?) -> String {
+        switch stage {
+        case "placeholder": return "占位视图，尚未返回时间线"
+        case "placeholder-data": return "占位阶段已读取共享数据"
+        case "placeholder-error": return "占位阶段读取共享数据失败"
+        case "timeline": return "时间线已载入"
+        case "snapshot": return "快照已载入"
+        case "timeline-error": return "时间线读取失败"
+        case "snapshot-error": return "快照读取失败"
+        case "timeline-starting": return "开始生成时间线"
+        case "snapshot-starting": return "开始生成快照"
+        case "account-query": return "账号列表查询"
+        case "account-query-error": return "账号列表查询失败"
+        default: return stage ?? "无阶段记录"
+        }
     }
 }

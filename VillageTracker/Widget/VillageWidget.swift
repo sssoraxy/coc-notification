@@ -12,11 +12,10 @@ struct VillageEntry: TimelineEntry {
 }
 
 enum VillageTimeline {
-    static func load(identifier: String?, theme: String? = nil, style: String? = nil, kind: String, stage: String) -> VillageEntry {
+    static func load(identifier: String?, theme: String? = nil, style: String? = nil) -> VillageEntry {
         do {
             let database = try SharedStore.loadShared()
             AssetCache.reset()
-            SharedStore.recordWidgetRead(accounts: database.accounts.count, kind: kind, stage: stage)
             return VillageEntry(date: Date(), database: database, accountTag: WidgetAccountSelection.tag(for: identifier, in: database),
                                 theme: theme.flatMap(AppTheme.init(rawValue:)) ?? database.settings.theme,
                                 style: style.flatMap(ProgressStyle.init(rawValue:)) ?? database.settings.progress)
@@ -24,8 +23,26 @@ enum VillageTimeline {
             return VillageEntry(date: Date(), database: Database(), accountTag: nil, error: error.localizedDescription)
         }
     }
-    static var placeholder: VillageEntry {
-        VillageEntry(date: Date(), database: Database(), accountTag: nil, placeholder: true)
+    static func recordLoad(_ entry: VillageEntry, kind: String, stage: String) {
+        let recordedStage = entry.error == nil ? stage : "\(stage)-error"
+        SharedStore.recordWidgetRead(accounts: entry.database.accounts.count, kind: kind,
+                                     stage: recordedStage, error: entry.error)
+    }
+    static func recordRequest(kind: String, stage: String) {
+        SharedStore.recordWidgetRead(accounts: 0, kind: kind, stage: "\(stage)-starting")
+    }
+    static func placeholder(kind: String, isPreview: Bool) -> VillageEntry {
+        if isPreview {
+            var entry = preview
+            entry.placeholder = true
+            return entry
+        }
+        var entry = load(identifier: nil)
+        entry.placeholder = true
+        let stage = entry.error == nil ? "placeholder-data" : "placeholder-error"
+        SharedStore.recordWidgetRead(accounts: entry.database.accounts.count, kind: kind,
+                                     stage: stage, error: entry.error)
+        return entry
     }
     static var preview: VillageEntry {
         let database = PreviewData.database()
@@ -46,26 +63,46 @@ enum VillageTimeline {
 }
 
 struct CurrentVillageProvider: TimelineProvider {
-    func placeholder(in context: Context) -> VillageEntry { VillageTimeline.placeholder }
+    func placeholder(in context: Context) -> VillageEntry {
+        VillageTimeline.placeholder(kind: "current", isPreview: context.isPreview)
+    }
     func getSnapshot(in context: Context, completion: @escaping (VillageEntry) -> Void) {
-        completion(context.isPreview ? VillageTimeline.preview : VillageTimeline.load(identifier: nil, kind: "current", stage: "snapshot"))
+        if context.isPreview { completion(VillageTimeline.preview); return }
+        VillageTimeline.recordRequest(kind: "current", stage: "snapshot")
+        let entry = VillageTimeline.load(identifier: nil)
+        VillageTimeline.recordLoad(entry, kind: "current", stage: "snapshot")
+        completion(entry)
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<VillageEntry>) -> Void) {
-        completion(VillageTimeline.make(VillageTimeline.load(identifier: nil, kind: "current", stage: "timeline")))
+        VillageTimeline.recordRequest(kind: "current", stage: "timeline")
+        let entry = VillageTimeline.load(identifier: nil)
+        let timeline = VillageTimeline.make(entry)
+        VillageTimeline.recordLoad(entry, kind: "current", stage: "timeline")
+        completion(timeline)
     }
 }
 
 struct ConfigurableVillageProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> VillageEntry { VillageTimeline.placeholder }
+    func placeholder(in context: Context) -> VillageEntry {
+        VillageTimeline.placeholder(kind: "configurable", isPreview: context.isPreview)
+    }
     func snapshot(for configuration: VillageWidgetIntent, in context: Context) async -> VillageEntry {
-        context.isPreview ? VillageTimeline.preview : load(configuration, stage: "snapshot")
+        if context.isPreview { return VillageTimeline.preview }
+        VillageTimeline.recordRequest(kind: "configurable", stage: "snapshot")
+        let entry = load(configuration)
+        VillageTimeline.recordLoad(entry, kind: "configurable", stage: "snapshot")
+        return entry
     }
     func timeline(for configuration: VillageWidgetIntent, in context: Context) async -> Timeline<VillageEntry> {
-        VillageTimeline.make(load(configuration, stage: "timeline"))
+        VillageTimeline.recordRequest(kind: "configurable", stage: "timeline")
+        let entry = load(configuration)
+        let timeline = VillageTimeline.make(entry)
+        VillageTimeline.recordLoad(entry, kind: "configurable", stage: "timeline")
+        return timeline
     }
-    private func load(_ configuration: VillageWidgetIntent, stage: String) -> VillageEntry {
+    private func load(_ configuration: VillageWidgetIntent) -> VillageEntry {
         VillageTimeline.load(identifier: configuration.account?.id, theme: configuration.theme.rawValue,
-                             style: configuration.style.rawValue, kind: "configurable", stage: stage)
+                             style: configuration.style.rawValue)
     }
 }
 
@@ -74,18 +111,21 @@ struct VillageWidgetView: View {
     @Environment(\.widgetFamily) private var family
     var body: some View {
         Group {
-            if entry.placeholder {
-                VStack(alignment: .leading, spacing: 10) {
-                    Label("COC 小助手", systemImage: "hammer.fill").font(.headline)
-                    Text("等待载入村庄").font(.subheadline)
-                    Text("先在应用导入数据并选择账号").font(.caption).foregroundStyle(.secondary)
-                }.padding(16).unredacted()
+            if entry.placeholder, !entry.database.accounts.isEmpty {
+                WidgetPanel(database: entry.database, accountTag: entry.accountTag, date: entry.date,
+                            family: family, theme: entry.theme, style: entry.style).unredacted()
             } else if let error = entry.error {
                 VStack(alignment: .leading, spacing: 10) {
                     Label("COC 小助手", systemImage: "hammer.fill").font(.headline)
                     Label("小组件扩展已启动", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.green)
                     Text(error).font(.caption).foregroundStyle(.secondary).lineLimit(family == .systemSmall ? 3 : 6)
                 }.padding(16)
+            } else if entry.placeholder {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("COC 小助手", systemImage: "hammer.fill").font(.headline)
+                    Text("等待载入村庄").font(.subheadline)
+                    Text("先在应用导入数据并选择账号").font(.caption).foregroundStyle(.secondary)
+                }.padding(16).unredacted()
             } else {
                 WidgetPanel(database: entry.database, accountTag: entry.accountTag, date: entry.date,
                             family: family, theme: entry.theme, style: entry.style)
@@ -99,7 +139,7 @@ struct VillageWidgetView: View {
 }
 
 struct CurrentVillageWidget: Widget {
-    let kind = "VillageTrackerCurrentV2"
+    let kind = WidgetTimelineRefresh.currentKind
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: CurrentVillageProvider()) { entry in VillageWidgetView(entry: entry) }
             .configurationDisplayName("COC 小助手 · 当前账号")
@@ -110,7 +150,7 @@ struct CurrentVillageWidget: Widget {
 }
 
 struct ConfigurableVillageWidget: Widget {
-    let kind = "VillageTrackerConfiguredV2"
+    let kind = WidgetTimelineRefresh.configurableKind
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: VillageWidgetIntent.self, provider: ConfigurableVillageProvider()) { entry in
             VillageWidgetView(entry: entry)

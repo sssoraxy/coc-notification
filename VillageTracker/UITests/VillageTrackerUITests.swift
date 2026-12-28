@@ -33,6 +33,31 @@ final class VillageTrackerUITests: XCTestCase {
         screenshot("1.5.0-03-可选更新")
     }
 
+    func testWidgetPreviewLayoutAndSettingsGuideRemoval() {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "--ui-preview", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+        XCTAssertTrue(app.buttons["importVillageButton"].waitForExistence(timeout: 20))
+
+        app.tabBars.buttons["设置"].tap()
+        XCTAssertFalse(app.staticTexts["添加小组件与自动化教程"].exists)
+        let preview = app.buttons["预览桌面卡片"]
+        reveal(preview)
+        preview.tap()
+
+        XCTAssertTrue(app.navigationBars["桌面卡片预览"].waitForExistence(timeout: 5))
+        let sampleVillage = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "示例村庄")).firstMatch
+        XCTAssertTrue(sampleVillage.exists)
+        XCTAssertTrue(app.staticTexts["小号"].exists)
+        XCTAssertTrue(app.staticTexts["中号"].exists)
+        XCTAssertTrue(app.staticTexts["大号"].exists)
+        for identifier in ["previewAccountPicker", "previewThemePicker", "previewStylePicker"] {
+            XCTAssertTrue(app.descendants(matching: .any).matching(identifier: identifier).firstMatch.exists)
+        }
+        XCTAssertTrue(app.buttons["设为默认外观"].exists)
+        screenshot("桌面卡片预览")
+    }
+
     func testDashboardPotionsAddRemoveAndRestoreOriginalTimes() throws {
         continueAfterFailure = false
         app.launchArguments = ["--ui-testing", "--ui-preview", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
