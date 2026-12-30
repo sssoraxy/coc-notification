@@ -16,6 +16,7 @@ struct WidgetPanel: View {
     let theme: AppTheme
     let style: ProgressStyle
     var preview = false
+    @Environment(\.widgetRenderingMode) private var renderingMode
     private var accounts: [Account] {
         accountTag.flatMap { database.accounts[$0] }.map { [$0] } ?? database.orderedAccounts
     }
@@ -175,8 +176,8 @@ struct WidgetPanel: View {
                     let fallback = DisplayTime.remaining(until: boost.end, now: date, showsDays: false)
                     var countdownWidth = textWidth(fallback, size: 8.5, weight: .medium, digits: true)
                     if #available(iOS 18.0, macOS 15.0, *) {
-                        let dynamic = CountdownFormat.units(showsDays: false).format(.seconds(date.timeIntervalSince(boost.end)))
-                        countdownWidth = max(countdownWidth, textWidth(dynamic, size: 8.5, weight: .medium, digits: true))
+                        let padded = CountdownFormat.remaining(until: boost.end, at: date, showsDays: false)
+                        countdownWidth = max(countdownWidth, textWidth(padded, size: 8.5, weight: .medium, digits: true))
                     }
                     // Use the wider system/static timer so live ticks never change wrapping.
                     countdownWidth += 2
@@ -272,13 +273,14 @@ struct WidgetPanel: View {
     }
 
     private func percent(_ item: Upgrade, color: Color) -> some View {
-        Text((item.durationEstimated ? "≈" : "") + "\(Int(item.progress(at: date) * 100))%")
+        let outlined = theme == .mono || renderingMode != .fullColor
+        return Text(item.progressText(at: date))
             .font(.system(size: 8.5, weight: .bold, design: theme.fontDesign)).monospacedDigit()
-            .foregroundStyle(theme == .mono ? theme.foreground : Color.black.opacity(0.8)).padding(.horizontal, 4.5).padding(.vertical, 1.5)
+            .foregroundStyle(outlined ? theme.foreground : Color.black.opacity(0.8)).padding(.horizontal, 4.5).padding(.vertical, 1.5)
             .background {
                 ThemePanelShape(theme: theme, cornerRadius: theme == .elixir || theme == .glass ? 12 : 2)
-                    .fill(theme == .mono ? Color.clear : color)
-                    .overlay { ThemePanelShape(theme: theme, cornerRadius: 2).stroke(theme == .mono ? theme.foreground.opacity(0.4) : .clear, lineWidth: 0.7) }
+                    .fill(outlined ? Color.clear : color)
+                    .overlay { ThemePanelShape(theme: theme, cornerRadius: 2).stroke(outlined ? theme.foreground.opacity(0.4) : .clear, lineWidth: 0.7) }
             }.fixedSize()
     }
 

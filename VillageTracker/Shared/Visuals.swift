@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 extension Color {
     init(hex: UInt32) {
@@ -47,7 +48,11 @@ struct UpgradeIcon: View {
             RoundedRectangle(cornerRadius: size * 0.28).fill(color.opacity(0.13))
             if let image = AssetCache.image(item) {
                 #if canImport(UIKit)
-                Image(uiImage: image).resizable().scaledToFit().padding(3)
+                let art = Image(uiImage: image).resizable()
+                Group {
+                    if #available(iOS 18.0, *) { art.widgetAccentedRenderingMode(.fullColor) }
+                    else { art }
+                }.scaledToFit().padding(size < 20 ? 1 : 3)
                 #else
                 Image(nsImage: image).resizable().scaledToFit().padding(3)
                 #endif

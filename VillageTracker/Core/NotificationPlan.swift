@@ -8,7 +8,7 @@ struct PlannedNotification: Equatable {
     var accountTag: String
     var upgradeID: String?
     var war = false
-    var cooldown: CooldownKind?
+    var cooldowns: [CooldownKind] = []
 }
 
 enum NotificationPlan {
@@ -39,13 +39,7 @@ enum NotificationPlan {
                     title: "\(account.name)：" + (sorted.count == 1 ? "\(sorted[0].name) 升级完成" : "\(sorted.count) 项升级完成"),
                     body: body, accountTag: account.tag, upgradeID: sorted.first?.id))
             }
-            for cooldown in account.cooldowns where cooldown.effectiveReadyAt > now && account.notifications.allows(cooldown: cooldown.kind) {
-                let second = Int64(ceil(cooldown.effectiveReadyAt.timeIntervalSince1970))
-                plan.append(PlannedNotification(id: "\(prefix)cooldown|\(account.tag)|\(cooldown.kind.rawValue)|\(second)",
-                    date: Date(timeIntervalSince1970: Double(second)), title: "\(account.name)：\(cooldown.kind.title) 已就绪",
-                    body: "\(cooldown.kind.village)的\(cooldown.kind.title)冷却已结束，可以回到游戏使用。",
-                    accountTag: account.tag, cooldown: cooldown.kind))
-            }
+            plan.append(contentsOf: cooldownReminders(for: account, now: now))
         }
         let minutes = database.settings.warAlertMinutes
         if minutes > 0 {
@@ -67,6 +61,31 @@ enum NotificationPlan {
         let quietHours = database.settings.notificationQuietHours
         return plan.filter { !quietHours.contains($0.date, calendar: calendar) }
             .sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
+    }
+    private static func cooldownReminders(for account: Account, now: Date) -> [PlannedNotification] {
+        struct Group: Hashable {
+            let second: Int64
+            let isClockTower: Bool
+        }
+        let upcoming = account.cooldowns.filter {
+            $0.effectiveReadyAt > now && account.notifications.allows(cooldown: $0.kind)
+        }
+        // Merge helpers only at the same scheduled second. The Clock Tower has its own reminder.
+        let groups = Dictionary(grouping: upcoming) { cooldown in
+            Group(second: Int64(ceil(cooldown.effectiveReadyAt.timeIntervalSince1970)),
+                  isClockTower: cooldown.kind == .clockTower)
+        }
+        return groups.map { group, items in
+            let kinds = items.map(\.kind)
+            let first = kinds[0]
+            let identifier = kinds.count == 1 ? first.rawValue : "helpers"
+            let title = kinds.count == 1 ? "\(first.title) 已就绪" : "两位助手已就绪"
+            let names = kinds.map(\.title).joined(separator: "和")
+            return PlannedNotification(id: "\(prefix)cooldown|\(account.tag)|\(identifier)|\(group.second)",
+                date: Date(timeIntervalSince1970: Double(group.second)), title: "\(account.name)：\(title)",
+                body: "\(first.village)的\(names)冷却已结束，可以回到游戏使用。",
+                accountTag: account.tag, cooldowns: kinds)
+        }
     }
     static func next(database: Database, now: Date, calendar: Calendar = .current) -> [PlannedNotification] {
         Array(all(database: database, now: now, calendar: calendar).prefix(limit))

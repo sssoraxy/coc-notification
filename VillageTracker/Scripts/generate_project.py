@@ -22,8 +22,9 @@ def quote(value):
 def refs(values):
     return "(" + ", ".join(values) + ",)" if values else "()"
 
-def file(path, file_type):
-    return add("file:" + path, f"{{isa = PBXFileReference; lastKnownFileType = {file_type}; path = {quote(path)}; sourceTree = SOURCE_ROOT; }}")
+def file(path, file_type, *, explicit=False):
+    type_key = "explicitFileType" if explicit else "lastKnownFileType"
+    return add("file:" + path, f"{{isa = PBXFileReference; {type_key} = {file_type}; path = {quote(path)}; sourceTree = SOURCE_ROOT; }}")
 
 core = sorted((ROOT / "VillageTracker/Core").glob("*.swift"))
 shared = sorted((ROOT / "VillageTracker/Shared").glob("*.swift"))
@@ -34,6 +35,9 @@ all_sources = core + shared + app + widget + ui_tests
 source_refs = {path: file(str(path.relative_to(ROOT)), "sourcecode.swift") for path in all_sources}
 assets = file("VillageTracker/Resources/Assets.xcassets", "folder.assetcatalog")
 game_data = file("VillageTracker/Core/GameData", "folder")
+durations = file("VillageTracker/Core/UpgradeDurations.json", "text.json")
+# Copy the binary catalog verbatim. Xcode's plist conversion expands shared images.
+upgrade_icons = file("VillageTracker/Core/UpgradeIcons.plist", "file", explicit=True)
 icons = [file(str(path.relative_to(ROOT)), "image.png") for path in sorted((ROOT / "VillageTracker/Resources/Icons").glob("*.png"))]
 privacy = file("VillageTracker/Resources/PrivacyInfo.xcprivacy", "text.xml")
 config_ref = file("VillageTracker/Config/Shared.xcconfig", "text.xcconfig")
@@ -51,7 +55,9 @@ for target, sources in [("Widget", core + shared + widget), ("App", core + share
     source_phase = add("sources:" + target, f"{{isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = {refs(builds)}; runOnlyForDeploymentPostprocessing = 0; }}")
     # Standalone PNG icons avoid actool booting the simulator runtime during
     # device-only builds on this machine. Keep the asset catalog as editable source.
-    resources = [privacy, game_data] + (icons if is_app else [])
+    resources = [privacy, game_data, durations]
+    if is_app:
+        resources.extend([upgrade_icons, *icons])
     resource_builds = [add("resource:" + target + res, f"{{isa = PBXBuildFile; fileRef = {res}; }}") for res in resources]
     resource_phase = add("resources:" + target, f"{{isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = {refs(resource_builds)}; runOnlyForDeploymentPostprocessing = 0; }}")
     framework_phase = add("frameworks:" + target, "{isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; }")
@@ -73,9 +79,12 @@ for target, sources in [("Widget", core + shared + widget), ("App", core + share
             "SKIP_INSTALL": "NO" if is_app else "YES",
             "APPLICATION_EXTENSION_API_ONLY": "NO" if is_app else "YES",
             "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/Frameworks" + ("" if is_app else " @executable_path/../../Frameworks"),
-            "SWIFT_OPTIMIZATION_LEVEL": "-Onone" if configuration == "Debug" else "-O",
+            "SWIFT_OPTIMIZATION_LEVEL": "-Onone" if configuration == "Debug" else "-Osize",
             "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "DEBUG" if configuration == "Debug" else "",
         }
+        if configuration == "Release":
+            settings["SWIFT_COMPILATION_MODE"] = "wholemodule"
+            settings["DEPLOYMENT_POSTPROCESSING"] = "YES"
         configs = " ".join(f"{key} = {quote(value)};" for key, value in settings.items())
         configurations.append(add("config:" + target + configuration, f"{{isa = XCBuildConfiguration; baseConfigurationReference = {config_ref}; buildSettings = {{ {configs} }}; name = {configuration}; }}"))
     config_list = add("configlist:" + target, f"{{isa = XCConfigurationList; buildConfigurations = {refs(configurations)}; defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; }}")
@@ -108,7 +117,7 @@ groups = []
 for name, paths in [("Core", core), ("Shared", shared), ("App", app), ("Widget", widget), ("UITests", ui_tests)]:
     children = [source_refs[path] for path in paths]
     if name == "Core":
-        children.append(game_data)
+        children.extend([game_data, durations, upgrade_icons])
     groups.append(add("group:" + name, f"{{isa = PBXGroup; children = {refs(children)}; name = {name}; sourceTree = \"<group>\"; }}"))
 groups.append(add("group:Resources", f"{{isa = PBXGroup; children = {refs([assets, privacy] + icons)}; name = Resources; sourceTree = \"<group>\"; }}"))
 groups.append(add("group:Config", f"{{isa = PBXGroup; children = {refs([config_ref] + config_files)}; name = Config; sourceTree = \"<group>\"; }}"))

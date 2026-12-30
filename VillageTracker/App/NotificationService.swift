@@ -50,7 +50,14 @@ final class NotificationService {
         report.alertEnabled = settings.alertSetting == .enabled
         report.soundEnabled = settings.soundSetting == .enabled
         do {
-            let database = try SharedStore.load()
+            guard let database = try SharedStore.synchronize().notificationDatabase else {
+                let pending = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix(NotificationPlan.prefix) }
+                report.scheduled = pending.count
+                if !pending.isEmpty {
+                    report.error = "暂时找不到村庄数据，已保留已有提醒。请到「设置 → 小组件共享检查」同步账号。"
+                }
+                return report
+            }
             let now = Date()
             let quietHours = database.settings.notificationQuietHours
             report.quietHoursActive = quietHours.contains(now)
@@ -89,7 +96,7 @@ final class NotificationService {
                 content.body = item.body
                 content.sound = .default
                 content.threadIdentifier = item.war ? "village.war" : item.accountTag
-                content.categoryIdentifier = item.cooldown == nil ? "UPGRADE_COMPLETE" : "COOLDOWN_READY"
+                content.categoryIdentifier = item.cooldowns.isEmpty ? "UPGRADE_COMPLETE" : "COOLDOWN_READY"
                 content.userInfo = ["tag": item.accountTag, "upgrade": item.upgradeID ?? "", "fireTime": item.date.timeIntervalSince1970]
                 var calendar = Calendar(identifier: .gregorian)
                 calendar.timeZone = TimeZone(secondsFromGMT: 0)!

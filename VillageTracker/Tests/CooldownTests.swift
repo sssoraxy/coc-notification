@@ -23,7 +23,7 @@ final class CooldownTests: XCTestCase {
         var database = Database()
         database.accounts[a.tag] = a
         let plan = NotificationPlan.all(database: database, now: now)
-        XCTAssertEqual(plan.compactMap(\.cooldown), [.apprentice, .assistant])
+        XCTAssertEqual(plan.map(\.cooldowns), [[.apprentice], [.assistant]])
         XCTAssertEqual(a.cooldowns[0].effectiveReadyAt, now)
     }
     func testSchedulesAllCooldownsInTimeOrder() throws {
@@ -32,7 +32,7 @@ final class CooldownTests: XCTestCase {
         database.accounts[a.tag] = a
         let plan = NotificationPlan.next(database: database, now: now)
         XCTAssertEqual(plan.count, 3)
-        XCTAssertEqual(plan.compactMap(\.cooldown), [.apprentice, .assistant, .clockTower])
+        XCTAssertEqual(plan.map(\.cooldowns), [[.apprentice], [.assistant], [.clockTower]])
         XCTAssertTrue(plan.allSatisfy { $0.title.contains("已就绪") })
         XCTAssertEqual(plan.map(\.body), [
             "家乡的建筑工人学徒冷却已结束，可以回到游戏使用。",
@@ -40,6 +40,61 @@ final class CooldownTests: XCTestCase {
             "建筑大师基地的时光钟楼冷却已结束，可以回到游戏使用。"
         ])
         XCTAssertEqual(plan[0].date, now.addingTimeInterval(300))
+    }
+    func testSynchronizedHelpersShareOneReminderSeparateFromTowerAndUpgrade() throws {
+        let account = try ExportParser.parse("""
+        {"tag":"#COOLDOWN","timestamp":1800000000,"buildings":[{"data":1000008,"lvl":2,"timer":300}],
+        "boosts":{"clocktower_cooldown":300},
+        "helpers":[{"data":124000001,"lvl":4,"helper_cooldown":300},{"data":124000000,"lvl":8,"helper_cooldown":300}]}
+        """, now: now)
+        var database = Database()
+        ExportParser.merge(account, into: &database)
+        let plan = NotificationPlan.next(database: database, now: now)
+        XCTAssertEqual(plan.map(\.cooldowns), [[.clockTower], [.apprentice, .assistant], []])
+        XCTAssertEqual(Set(plan.map(\.date)), [now.addingTimeInterval(300)])
+        let reminder = try XCTUnwrap(plan.first { $0.cooldowns.count == 2 })
+        XCTAssertEqual(reminder.title, "#COOLDOWN：两位助手已就绪")
+        XCTAssertTrue(reminder.body.contains("建筑工人学徒和实验助手"))
+        let fire = reminder.date.timeIntervalSince1970
+        XCTAssertTrue(NotificationPlan.stillValid(reminder.id, fireTime: fire, database: database))
+        for kind in reminder.cooldowns {
+            let oldID = "village.cooldown|#COOLDOWN|\(kind.rawValue)|1800000300"
+            XCTAssertFalse(NotificationPlan.stillValid(oldID, fireTime: fire, database: database))
+        }
+    }
+    func testSynchronizedHelpersRespectAccountSwitchesAndQuietHours() throws {
+        var first = try snapshot(clock: "")
+        first.helpers["assistant"]?.cooldownEnd = now.addingTimeInterval(299.5)
+        var second = first
+        second.tag = "#OTHER"
+        var database = Database()
+        database.accounts = [first.tag: first, second.tag: second]
+        let plan = NotificationPlan.next(database: database, now: now)
+        XCTAssertEqual(plan.map(\.accountTag), [first.tag, second.tag])
+        XCTAssertEqual(plan.map(\.cooldowns), [[.apprentice, .assistant], [.apprentice, .assistant]])
+        XCTAssertEqual(Set(plan.map(\.id)).count, 2)
+        database.accounts[first.tag]?.notificationSettings = AccountNotificationSettings(helperCooldowns: false)
+        XCTAssertEqual(NotificationPlan.next(database: database, now: now).map(\.accountTag), [second.tag])
+        database.settings.quietHours = QuietHours(isEnabled: true, startMinute: 0, endMinute: 0)
+        XCTAssertTrue(NotificationPlan.next(database: database, now: now).isEmpty)
+    }
+    func testReimportReplacesCombinedReminderWhenOnlyOneHelperIsCoolingDown() throws {
+        var account = try snapshot(clock: "")
+        account.helpers["assistant"]?.cooldownEnd = now.addingTimeInterval(300)
+        var database = Database()
+        ExportParser.merge(account, into: &database)
+        let combined = try XCTUnwrap(NotificationPlan.next(database: database, now: now).first)
+        XCTAssertFalse(ExportParser.merge(account, into: &database))
+        XCTAssertEqual(NotificationPlan.next(database: database, now: now), [combined])
+
+        account.lastExport = now.addingTimeInterval(10)
+        account.helpers.removeValue(forKey: "apprentice")
+        XCTAssertTrue(ExportParser.merge(account, into: &database))
+        let plan = NotificationPlan.next(database: database, now: account.lastExport)
+        XCTAssertEqual(plan.map(\.cooldowns), [[.assistant]])
+        XCTAssertEqual(plan.first?.title, "#COOLDOWN：实验助手 已就绪")
+        XCTAssertFalse(NotificationPlan.stillValid(combined.id, fireTime: combined.date.timeIntervalSince1970, database: database))
+        XCTAssertTrue(NotificationPlan.next(database: database, now: combined.date).isEmpty)
     }
     func testClockTowerNotUsableWhileUpgrading() throws {
         let a = try snapshot(towerTimer: 10800)
@@ -100,15 +155,18 @@ final class CooldownTests: XCTestCase {
         XCTAssertEqual(DisplayTime.remaining(until: now, now: now, finishedText: "已就绪"), "已就绪")
         XCTAssertEqual(DisplayTime.remaining(until: now.addingTimeInterval(-1), now: now), "已完成")
     }
-    func testSystemCountdownBoundariesAndDayRollover() throws {
+    func testWidgetCountdownRetainsZeroSecondsAcrossMinuteHourAndDay() {
         if #available(macOS 15.0, iOS 18.0, *) {
-            let format = CountdownFormat.components
-            let end = now.addingTimeInterval(86401)
-            XCTAssertEqual(format.format(now..<end), "-1天1秒")
-            XCTAssertEqual(format.format(now.addingTimeInterval(1)..<end), "-1天")
-            XCTAssertEqual(format.format(now.addingTimeInterval(2)..<end), "-23小时59分钟59秒")
-            XCTAssertEqual(format.format(end..<end), "0秒")
-            XCTAssertEqual(format.format(now..<now.addingTimeInterval(93784)), "-1天2小时3分钟4秒")
+            func ticks(around remaining: TimeInterval, showsDays: Bool = true) -> [String] {
+                let end = now.addingTimeInterval(remaining)
+                return [-1.0, 0, 1].map { offset in
+                    CountdownFormat.remaining(until: end, at: now.addingTimeInterval(offset), showsDays: showsDays)
+                }
+            }
+            XCTAssertEqual(ticks(around: 60), ["-00天00小时01分钟01秒", "-00天00小时01分钟00秒", "-00天00小时00分钟59秒"])
+            XCTAssertEqual(ticks(around: 3600), ["-00天01小时00分钟01秒", "-00天01小时00分钟00秒", "-00天00小时59分钟59秒"])
+            XCTAssertEqual(ticks(around: 86400), ["-01天00小时00分钟01秒", "-01天00小时00分钟00秒", "-00天23小时59分钟59秒"])
+            XCTAssertEqual(ticks(around: 60, showsDays: false), ["-00小时01分钟01秒", "-00小时01分钟00秒", "-00小时00分钟59秒"])
         }
     }
     func testBoostCountdownUsesTotalHoursAndStopsAtZero() {
@@ -117,33 +175,26 @@ final class CooldownTests: XCTestCase {
         XCTAssertEqual(DisplayTime.remaining(until: now.addingTimeInterval(0.1), now: now, showsDays: false), "00小时 00分 01秒")
         XCTAssertEqual(DisplayTime.remaining(until: now, now: now, finishedText: "已结束", showsDays: false), "已结束")
     }
-    func testWidgetBoostCountdownUsesHoursWithFixedDeadline() throws {
+    func testWidgetCountdownKeepsLongDayAndTotalHourValues() {
         if #available(macOS 15.0, iOS 18.0, *) {
-            let format = CountdownFormat.components(showsDays: false)
-            XCTAssertEqual(format.format(now..<now.addingTimeInterval(93784)), "-26小时3分钟4秒")
-            for seconds in [1.0, 60, 3600, 86400, 93784] {
-                let end = now.addingTimeInterval(seconds)
-                let next = try XCTUnwrap(format.discreteInput(after: now..<end))
-                XCTAssertEqual(next.upperBound, end)
-                XCTAssertGreaterThan(next.lowerBound, now)
-                XCTAssertFalse(format.format(next).contains("天"))
-            }
+            XCTAssertEqual(CountdownFormat.units.format(.seconds(-100 * 86400)), "-100天00小时00分钟00秒")
+            XCTAssertEqual(CountdownFormat.units(showsDays: false).format(.seconds(-100 * 3600)), "-100小时00分钟00秒")
         }
     }
-    func testDynamicCountdownKeepsItsDeadlineFixed() throws {
+    func testWidgetCountdownAndFixedZeroAgreeThroughoutTheDeadlineTransition() throws {
         if #available(macOS 15.0, iOS 18.0, *) {
-            let format = CountdownFormat.components
-            for seconds in [1.0, 60, 3600, 86400, 93784] {
-                let end = now.addingTimeInterval(seconds)
-                let next = try XCTUnwrap(format.discreteInput(after: now..<end))
-                let previous = try XCTUnwrap(format.discreteInput(before: now..<end))
-                XCTAssertEqual(next.upperBound, end, "WidgetKit requires a fixed deadline")
-                XCTAssertEqual(previous.upperBound, end)
-                XCTAssertGreaterThan(next.lowerBound, now)
-                XCTAssertLessThan(previous.lowerBound, now)
-                XCTAssertNotEqual(format.format(next), format.format(now..<end))
+            for showsDays in [true, false] {
+                let format = CountdownFormat.units(showsDays: showsDays)
+                let zero = showsDays ? "00天00小时00分钟00秒" : "00小时00分钟00秒"
+                XCTAssertTrue(format.format(.seconds(-0.01)).hasSuffix("01秒"))
+                XCTAssertEqual(try XCTUnwrap(format.discreteInput(after: .seconds(-0.01))), .zero)
+                for offset in [0.0, 0.25, 0.5, 0.999] {
+                    XCTAssertEqual(format.format(.seconds(offset)), zero)
+                }
+                for offset in [0.0, 1, 59, 3600] {
+                    XCTAssertEqual(CountdownFormat.remaining(until: now, at: now.addingTimeInterval(offset), showsDays: showsDays), zero)
+                }
             }
-            XCTAssertNil(format.discreteInput(after: now..<now.addingTimeInterval(0.1)))
         }
     }
     func testWidgetTwoDigitUnitsKeepZeroAndSingleDigitSecondsPadded() throws {
@@ -161,11 +212,13 @@ final class CooldownTests: XCTestCase {
             XCTAssertEqual(hoursOnly.format(.seconds(-3600)), "-01小时00分钟00秒")
             XCTAssertEqual(hoursOnly.format(.seconds(-8)), "-00小时00分钟08秒")
 
-            for seconds in [-93789.2, -86400.0, -3600.0, -60.0, -9.4, -1.0] {
-                let current = Duration.seconds(seconds)
-                let next = try XCTUnwrap(withDays.discreteInput(after: current))
-                XCTAssertGreaterThan(next, current)
-                XCTAssertNotEqual(withDays.format(next), withDays.format(current))
+            for format in [withDays, hoursOnly] {
+                for seconds in [-93789.2, -86400.0, -3600.0, -61.0, -60.0, -9.4, -1.0] {
+                    let current = Duration.seconds(seconds)
+                    let next = try XCTUnwrap(format.discreteInput(after: current))
+                    XCTAssertGreaterThan(next, current)
+                    XCTAssertNotEqual(format.format(next), format.format(current))
+                }
             }
         }
     }
@@ -189,7 +242,7 @@ final class CooldownTests: XCTestCase {
         database.accounts[account.tag] = account
 
         let plan = NotificationPlan.all(database: database, now: now)
-        XCTAssertEqual(plan.compactMap(\.cooldown), [.clockTower])
+        XCTAssertEqual(plan.map(\.cooldowns), [[.clockTower]])
         XCTAssertTrue(account.notifications.hasMutedOption)
     }
     func testClockTowerToggleMutesOnlyClockTower() throws {
@@ -199,7 +252,7 @@ final class CooldownTests: XCTestCase {
         database.accounts[account.tag] = account
 
         let plan = NotificationPlan.all(database: database, now: now)
-        XCTAssertEqual(plan.compactMap(\.cooldown), [.apprentice, .assistant])
+        XCTAssertEqual(plan.map(\.cooldowns), [[.apprentice], [.assistant]])
     }
     func testBuilderBaseToggleMutesBBAndStarLabWithoutAffectingHomeVillage() throws {
         var account = try ExportParser.parse("""
@@ -247,6 +300,6 @@ final class CooldownTests: XCTestCase {
 
         let plan = NotificationPlan.all(database: database, now: now.addingTimeInterval(60))
         XCTAssertTrue(plan.allSatisfy { $0.accountTag == "#OTHER" })
-        XCTAssertEqual(plan.compactMap(\.cooldown), [.apprentice, .clockTower])
+        XCTAssertEqual(plan.map(\.cooldowns), [[.apprentice], [.clockTower]])
     }
 }

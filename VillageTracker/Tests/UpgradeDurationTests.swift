@@ -2,6 +2,89 @@ import XCTest
 @testable import VillageCore
 
 final class UpgradeDurationTests: XCTestCase {
+    func testOfflineImportAndDuplicateRecoverBothWidgetsBeforeOnlineRefresh() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let account = try ExportParser.parse("""
+        {"tag":"#OFFLINE","timestamp":1800000000,"buildings":[
+          {"data":1000108,"lvl":0,"timer":626400}, {"data":1000070,"lvl":10,"timer":669600}
+        ],"units":[{"data":4000053,"lvl":8,"timer":496800}]}
+        """, now: now)
+        var database = Database()
+        XCTAssertTrue(ExportParser.merge(account, into: &database))
+        WidgetAccountSelection.select(account.tag, in: &database)
+        let legacy = database
+        let patch = try XCTUnwrap(GameDataPatch.embedded)
+        UpgradeDurations.fillEstimates(in: &database, directory: directory, overrides: patch.durations)
+
+        for identifier in [nil, WidgetAccountSelection.currentID, account.tag] {
+            let tag = try XCTUnwrap(WidgetAccountSelection.tag(for: identifier, in: database))
+            let upgrades = try XCTUnwrap(database.accounts[tag]).upgrades
+            XCTAssertEqual(upgrades.map { $0.progressText(at: now) }, ["50%", "50%", "50%"])
+            XCTAssertEqual(upgrades.map(\.end), account.upgrades.map(\.end))
+            XCTAssertTrue(upgrades.allSatisfy { $0.progress(at: now.addingTimeInterval(300)) > 0.5 })
+        }
+        XCTAssertEqual(NotificationPlan.next(database: database, now: now), NotificationPlan.next(database: legacy, now: now))
+
+        var repeated = legacy
+        XCTAssertFalse(ExportParser.merge(account, into: &repeated))
+        UpgradeDurations.fillEstimates(in: &repeated, directory: directory, overrides: patch.durations)
+        XCTAssertEqual(repeated, database)
+    }
+
+    func testLocalDurationPriorityAndPreviouslyResolvedTotals() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent(UpgradeDurations.cacheFileName)
+        let cached: UpgradeDurations.Table = ["1000000": ["4": 10_000], "1000001": ["4": 12_000]]
+        try JSONEncoder().encode(cached).write(to: file)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var account = try ExportParser.parse("""
+        {"tag":"#TEST","timestamp":1800000000,"buildings":[
+          {"data":1000000,"lvl":3,"timer":1000}, {"data":1000001,"lvl":3,"timer":2000},
+          {"data":1000000,"lvl":4,"timer":3000}, {"data":1000001,"lvl":4,"timer":4000}
+        ]}
+        """, now: now)
+        account.upgrades[3].duration = 50_000
+        account.upgrades[3].durationEstimated = false
+        var database = Database(accounts: [account.tag: account])
+        UpgradeDurations.fillEstimates(in: &database, directory: directory, overrides: ["1000001": ["4": 15_000]])
+        let upgrades = try XCTUnwrap(database.accounts[account.tag]).upgrades
+        XCTAssertEqual(upgrades.map(\.duration), [10_000, 15_000, 21_600, 50_000])
+        XCTAssertFalse(upgrades.contains(where: \.durationEstimated))
+
+        try Data("incomplete".utf8).write(to: file)
+        database.accounts[account.tag] = account
+        UpgradeDurations.fillEstimates(in: &database, directory: directory, overrides: [:])
+        XCTAssertEqual(database.accounts[account.tag]?.upgrades.first?.duration, 7200)
+    }
+
+    func testLongerReimportAndUnknownLevelKeepEstimatesAndShowFractionalProgress() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        var database = Database()
+        let initial = try ExportParser.parse("""
+        {"tag":"#TEST","timestamp":1800000000,"buildings":[{"data":1000000,"lvl":3,"timer":3600}]}
+        """, now: now)
+        ExportParser.merge(initial, into: &database)
+        UpgradeDurations.fillEstimates(in: &database, directory: directory, overrides: [:])
+        XCTAssertEqual(database.accounts[initial.tag]?.upgrades.first?.progressText(at: now), "50%")
+
+        let newer = try ExportParser.parse("""
+        {"tag":"#TEST","timestamp":1800000060,"buildings":[
+          {"data":1000000,"lvl":3,"timer":100000}, {"data":1000001,"lvl":99,"timer":200000}
+        ]}
+        """, now: now.addingTimeInterval(60))
+        ExportParser.merge(newer, into: &database)
+        UpgradeDurations.fillEstimates(in: &database, directory: directory, overrides: [:])
+        let upgrades = try XCTUnwrap(database.accounts[newer.tag]).upgrades
+        XCTAssertTrue(upgrades.allSatisfy(\.durationEstimated))
+        XCTAssertEqual(upgrades.map(\.duration), [100_000, 200_000])
+        XCTAssertEqual(upgrades.map { $0.progressText(at: newer.lastExport.addingTimeInterval(300)) }, ["<1%", "<1%"])
+        XCTAssertEqual(upgrades.first?.progressText(at: newer.lastExport.addingTimeInterval(50_000)), "≈50%")
+    }
+
     func testCatalogReadsNewTargetLevelsAndKeepsCompletionTimeUnchanged() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         var account = try ExportParser.parse("""

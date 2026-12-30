@@ -67,7 +67,7 @@ final class QuietHoursTests: XCTestCase {
                      ours: "示例部落", theirs: "对方", oursStars: 0, theirsStars: 0, attacksPerMember: 2, members: [village.tag: 0]), note: "")
         let plan = NotificationPlan.all(database: database, now: now, calendar: calendar)
         XCTAssertEqual(plan.map(\.date), [date(hour: 21, minute: 30), date(day: 7, hour: 8), date(day: 7, hour: 9)])
-        XCTAssertEqual(plan.compactMap(\.cooldown), [.assistant])
+        XCTAssertEqual(plan.flatMap(\.cooldowns), [.assistant])
         XCTAssertFalse(plan.contains(where: \.war))
     }
     func testWarUsesAlertTimeInsteadOfWarEndTime() {

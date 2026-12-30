@@ -68,10 +68,9 @@ struct SettingsView: View {
                 Picker("进度样式", selection: setting(\.progress)) {
                     ForEach(ProgressStyle.allCases) { Text($0.title).tag($0) }
                 }
-                NavigationLink("预览桌面卡片") { WidgetPreviewView() }
                 NavigationLink("小组件共享检查") { WidgetSharingView() }
                 if !SharedStore.hasSharedContainer {
-                    Label("小组件共享未授权", systemImage: "exclamationmark.triangle")
+                    Label("小组件共享暂时不可用", systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(.orange)
                 }
             }
@@ -140,6 +139,8 @@ struct AccountSettingsView: View {
     let tag: String
     var embedded = false
     @State private var name = ""
+    @State private var nameFeedback: String?
+    @FocusState private var editingName: Bool
     @State private var builders = 0
     @State private var extraBuilders = -1
     @State private var extraResearchers = -1
@@ -147,7 +148,11 @@ struct AccountSettingsView: View {
     var body: some View {
         Group {
             if embedded { form }
-            else { NavigationStack { form.toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } } } }
+            else {
+                NavigationStack {
+                    form.toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
+                }
+            }
         }.onAppear {
             name = model.database.accounts[tag]?.name ?? tag
             builders = model.database.accounts[tag]?.customBuilders ?? 0
@@ -155,24 +160,33 @@ struct AccountSettingsView: View {
             extraResearchers = model.database.accounts[tag]?.extraResearchSlots ?? -1
         }
     }
+    private func updateName(_ requested: String?) {
+        editingName = false
+        do {
+            let saved = try model.saveAccountName(requested, for: tag)
+            name = saved.name
+            let action = requested == nil ? "已恢复自动名称" : "已保存村庄名称"
+            nameFeedback = saved.widgetSynced ? action : action + "，共享恢复后将同步到小组件。"
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        } catch {
+            nameFeedback = error.localizedDescription
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+        }
+    }
     private var form: some View {
         Form {
-            Section("账号名称") {
-                TextField("名称", text: $name)
-                LabeledContent("玩家标签", value: tag)
-                Button("保存名称") {
-                    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !trimmed.isEmpty else { return }
-                    Task { await model.mutate { $0.accounts[tag]?.name = trimmed; $0.accounts[tag]?.automaticName = false } }
-                }
-                Button("恢复自动名称") {
-                    Task {
-                        await model.mutate { database in
-                            if var account = database.accounts[tag] { account.automaticName = true; account.name = account.defaultName; database.accounts[tag] = account }
-                        }
-                        name = model.database.accounts[tag]?.name ?? tag
+            Section {
+                TextField("名称", text: $name).focused($editingName)
+                    .onChange(of: editingName) { _, focused in
+                        if focused { nameFeedback = nil }
                     }
-                }
+                LabeledContent("玩家标签", value: tag)
+                Button("保存名称") { updateName(name) }
+                Button("恢复自动名称") { updateName(nil) }
+            } header: {
+                Text("账号名称")
+            } footer: {
+                if let nameFeedback { Text(nameFeedback) }
             }
             Section {
                 Picker("常驻建筑工人", selection: $builders) {
@@ -239,7 +253,7 @@ struct AccountNotificationSettingsView: View {
                     Toggle(isOn: toggleBinding(\.helperCooldowns)) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("助手冷却消息")
-                            Text("同时控制\(CooldownKind.apprentice.title)与\(CooldownKind.assistant.title)的冷却结束提醒")
+                            Text("\(CooldownKind.apprentice.title)和\(CooldownKind.assistant.title)同时就绪时，只发送一条提醒")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }.accessibilityIdentifier("toggleHelperCooldowns")

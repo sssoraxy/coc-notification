@@ -53,17 +53,19 @@ struct VillageTrackerApp: App {
         WindowGroup {
             RootView().environmentObject(model).preferredColorScheme(model.appearance.colorScheme)
                 .tint(AppPalette.accent)
-                .task { await model.activate(); await model.refreshOnline() }
+                .task {
+                    await model.activate()
+                    if model.databaseError == nil { await model.refreshOnline() }
+                }
                 .onOpenURL { model.handle($0) }
                 .onChange(of: scenePhase) { _, phase in
-                    // Progress changes with time even when the saved export has
-                    // not changed. Refresh independently of online requests so
-                    // returning to the Home Screen does not leave an old snapshot.
-                    if phase == .active || phase == .background {
-                        WidgetTimelineRefresh.reloadAllWidgets()
-                    }
+                    // Activation republishes pending local changes before asking
+                    // WidgetKit for a timeline. Refresh progress again on exit.
                     if phase == .active { Task { await model.activate() } }
-                    if phase == .background { AppDelegate.scheduleBackgroundRefresh() }
+                    if phase == .background {
+                        WidgetTimelineRefresh.reloadAllWidgets()
+                        AppDelegate.scheduleBackgroundRefresh()
+                    }
                 }
         }
     }

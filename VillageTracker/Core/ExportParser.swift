@@ -129,8 +129,12 @@ enum ExportParser {
                     !used.contains($0) && previous.upgrades[$0].dataID == item.dataID && previous.upgrades[$0].targetLevel == item.targetLevel && previous.upgrades[$0].category == item.category
                 }) {
                     used.insert(old)
-                    account.upgrades[index].duration = max(item.duration, previous.upgrades[old].duration)
-                    account.upgrades[index].durationEstimated = previous.upgrades[old].durationEstimated
+                    let previousItem = previous.upgrades[old]
+                    // A longer timer cannot inherit a shorter item's known total.
+                    if previousItem.duration >= item.duration {
+                        account.upgrades[index].duration = previousItem.duration
+                        account.upgrades[index].durationEstimated = previousItem.durationEstimated
+                    }
                 }
             }
         }

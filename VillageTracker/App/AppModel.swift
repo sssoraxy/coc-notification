@@ -6,6 +6,7 @@ import UserNotifications
 final class AppModel: ObservableObject {
     static let shared = AppModel()
     @Published var database = Database()
+    @Published private(set) var databaseError: String?
     @Published var notifications = NotificationReport()
     @Published var selectedAccount: String?
     @Published var selectedTab = 0
@@ -20,6 +21,7 @@ final class AppModel: ObservableObject {
     @Published var isApplyingHotUpdate = false
     private var requestingPermission = false
     private var toastTask: Task<Void, Never>?
+    private var widgetRecoveryTask: Task<Void, Never>?
     private let onlineRefresh = RefreshOperation()
     private let hotUpdateClient = GameDataPatchClient()
     private var lastHotUpdateCheck: Date?
@@ -30,12 +32,92 @@ final class AppModel: ObservableObject {
         if let tag = selectedAccount { return database.accounts[tag].map { [$0] } ?? [] }
         return database.orderedAccounts
     }
-    func load() {
+    private func display(_ loaded: Database?) {
+        databaseError = nil
+        database = loaded ?? Database()
+        selectedAccount = WidgetAccountSelection.tag(for: nil, in: database)
+    }
+    @discardableResult
+    func load() -> DatabaseStore.Snapshot? {
         do {
-            database = try SharedStore.load()
-            selectedAccount = WidgetAccountSelection.tag(for: nil, in: database)
+            let snapshot = try SharedStore.synchronize()
+            guard snapshot.database != nil || database.accounts.isEmpty else {
+                throw TrackerError.message("暂时找不到村庄数据，已保留上次读取的进度和提醒。")
+            }
+            display(snapshot.database)
+            return snapshot
+        } catch {
+            if database.accounts.isEmpty, let shared = try? SharedStore.loadShared(), !shared.accounts.isEmpty {
+                display(shared)
+            }
+            databaseError = error.localizedDescription
+            return nil
         }
-        catch { message = error.localizedDescription }
+    }
+    @discardableResult
+    private func commit<T>(_ change: (inout Database) throws -> T) throws -> (value: T, snapshot: DatabaseStore.Snapshot) {
+        let result = try SharedStore.commit(change)
+        display(result.snapshot.database)
+        if result.snapshot.widgetSynced { WidgetTimelineRefresh.reloadAllWidgets() }
+        return result
+    }
+    @discardableResult
+    func refreshWidgets(after snapshot: DatabaseStore.Snapshot) -> Task<Void, Never>? {
+        widgetRecoveryTask?.cancel()
+        widgetRecoveryTask = nil
+        let requestedAt = Date()
+        if snapshot.widgetSynced { WidgetTimelineRefresh.reloadAllWidgets() }
+        guard let database = snapshot.database, !database.accounts.isEmpty else { return nil }
+        let task = Task { [weak self] in
+            if snapshot.widgetSynced {
+                await WidgetTimelineRefresh.restoreConfiguredWidgets(since: requestedAt, database: database)
+                return
+            }
+            // Re-resolve the group and verify what was actually published,
+            // not the snapshot from before the container became available.
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let retry = self?.load(), retry.widgetSynced,
+                  let latest = retry.database else { return }
+            let retryAt = Date()
+            WidgetTimelineRefresh.reloadAllWidgets()
+            await WidgetTimelineRefresh.restoreConfiguredWidgets(since: retryAt, database: latest)
+        }
+        widgetRecoveryTask = task
+        keepRefreshAlive(task)
+        return task
+    }
+    private func keepRefreshAlive(_ task: Task<Void, Never>) {
+        // The app may go straight back to the Home Screen after an import.
+        // Expiry and normal completion share a single, main-actor end point.
+        let app = UIApplication.shared
+        var id = UIBackgroundTaskIdentifier.invalid
+        @MainActor func finish() {
+            guard id != .invalid else { return }
+            app.endBackgroundTask(id)
+            id = .invalid
+        }
+        id = app.beginBackgroundTask(withName: "Refresh village widgets") {
+            task.cancel()
+            finish()
+        }
+        if id != .invalid {
+            Task {
+                await task.value
+                finish()
+            }
+        }
+    }
+    // All import sources, including Shortcuts, publish first and supersede
+    // any pending verification of the pre-import timeline.
+    func commitImport(_ parsed: Account) throws -> (changed: Bool, refresh: Task<Void, Never>?) {
+        let result = try SharedStore.commit { database in
+            let changed = ExportParser.merge(parsed, into: &database)
+            WidgetAccountSelection.select(parsed.tag, in: &database)
+            return changed
+        }
+        display(result.snapshot.database)
+        let refresh = refreshWidgets(after: result.snapshot)
+        return (result.value, refresh)
     }
     func activate() async {
         #if DEBUG && targetEnvironment(simulator)
@@ -46,9 +128,8 @@ final class AppModel: ObservableObject {
             return
         }
         #endif
-        do { try SharedStore.migrateLocalAccountsIfNeeded() }
-        catch { message = error.localizedDescription }
-        load()
+        guard let snapshot = load() else { return }
+        if snapshot.notificationDatabase != nil { refreshWidgets(after: snapshot) }
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         if settings.authorizationStatus == .notDetermined, !requestingPermission {
             requestingPermission = true
@@ -57,7 +138,10 @@ final class AppModel: ObservableObject {
             requestingPermission = false
         }
         notifications = await NotificationService.shared.synchronize()
-        if let error = notifications.error { message = error }
+        if let error = notifications.error {
+            if snapshot.notificationDatabase == nil { databaseError = error }
+            else { message = error }
+        }
         Task { await checkHotUpdates() }
     }
     func requestNotifications() async {
@@ -80,20 +164,12 @@ final class AppModel: ObservableObject {
         defer { isImporting = false; syncingTag = nil }
         do {
             let parsed = try ExportParser.parse(text, matchingTag: matchingTag)
-            let changed = try SharedStore.update { database in
-                let changed = ExportParser.merge(parsed, into: &database)
-                WidgetAccountSelection.select(parsed.tag, in: &database)
-                return changed
-            }
-            load()
-            selectedAccount = parsed.tag
+            let result = try commitImport(parsed)
             showImport = false
             selectedTab = 0
-            // The shared snapshot is saved; don't delay widget reload behind notifications.
-            WidgetTimelineRefresh.reloadAllWidgets()
             // Scheduling is deliberately before all network/image work.
             notifications = await NotificationService.shared.synchronize()
-            if changed {
+            if result.changed {
                 if let error = notifications.error { showToast("数据已保存，通知排程失败：\(error)") }
                 else if !notifications.allowed { showToast("村庄已同步，请开启系统通知权限以接收提醒。") }
                 else { showToast("\(database.accounts[parsed.tag]?.name ?? parsed.name) 已更新 · \(notifications.scheduled) 条提醒") }
@@ -103,24 +179,37 @@ final class AppModel: ObservableObject {
     }
     func mutate(_ change: (inout Database) -> Void) async {
         do {
-            try SharedStore.update(change)
-            load()
-            #if DEBUG && targetEnvironment(simulator)
-            if ProcessInfo.processInfo.arguments.contains("--ui-preview") { notifications = previewNotificationReport }
-            else { notifications = await NotificationService.shared.synchronize() }
-            #else
-            notifications = await NotificationService.shared.synchronize()
-            #endif
-            WidgetTimelineRefresh.reloadAllWidgets()
-            if let error = notifications.error { message = error }
+            try commit(change)
+            await synchronizeNotifications()
         } catch { message = error.localizedDescription }
     }
+    func synchronizeNotifications() async {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("--ui-preview") {
+            notifications = previewNotificationReport
+            return
+        }
+        #endif
+        notifications = await NotificationService.shared.synchronize()
+        if let error = notifications.error { message = error }
+    }
+    func saveAccountName(_ requested: String?, for tag: String) throws -> (name: String, widgetSynced: Bool) {
+        let name = requested?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard name?.isEmpty != true else { throw TrackerError.message("村庄名称不能为空。") }
+        let result = try commit { database in
+            guard var account = database.accounts[tag] else { throw TrackerError.message("找不到该村庄，请重新打开账号管理。") }
+            account.automaticName = name == nil
+            account.name = name ?? account.defaultName
+            account.updated = Date()
+            database.accounts[tag] = account
+            return account.name
+        }
+        Task { await synchronizeNotifications() }
+        return (result.value, result.snapshot.widgetSynced)
+    }
     func selectAccount(_ tag: String?) async {
-        selectedAccount = tag
         do {
-            try SharedStore.update { WidgetAccountSelection.select(tag, in: &$0) }
-            load()
-            WidgetTimelineRefresh.reloadAllWidgets()
+            try commit { WidgetAccountSelection.select(tag, in: &$0) }
         } catch { message = error.localizedDescription }
     }
     func refreshOnline(force: Bool = false) async {
@@ -207,6 +296,13 @@ final class AppModel: ObservableObject {
         toast = nil
         detail = nil
         showImport = false
+        if url == TrackerLink.widgetRecovery {
+            guard let snapshot = load() else { message = databaseError; return }
+            refreshWidgets(after: snapshot)
+            if !snapshot.widgetSynced { showToast("正在重新连接小组件共享容器。") }
+            else if !database.accounts.isEmpty { showToast("已同步村庄，正在刷新小组件。") }
+            return
+        }
         if TrackerLink.importsClipboard(url) {
             selectedTab = 0
             Task { await importClipboard() }

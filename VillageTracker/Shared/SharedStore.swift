@@ -1,5 +1,4 @@
 import Foundation
-import Darwin
 
 enum SharedStore {
     static var configuredGroupID: String { Bundle.main.object(forInfoDictionaryKey: "AppGroupIdentifier") as? String ?? "group.com.raps.villagetracker" }
@@ -10,12 +9,7 @@ enum SharedStore {
               let entitlements = plist["Entitlements"] as? [String: Any] else { return [] }
         return (entitlements["com.apple.security.application-groups"] as? [String] ?? []).filter { !$0.contains("*") }
     }
-    private static var applicationBundleURL: URL {
-        let bundleURL = Bundle.main.bundleURL
-        return bundleURL.pathExtension == "appex"
-            ? bundleURL.deletingLastPathComponent().deletingLastPathComponent()
-            : bundleURL
-    }
+    private static let applicationBundleURL = SharedGroupPlan.applicationBundleURL(for: Bundle.main.bundleURL)
     private static var applicationBundleIdentifier: String {
         let infoURL = applicationBundleURL.appendingPathComponent("Info.plist")
         guard let data = try? Data(contentsOf: infoURL),
@@ -42,17 +36,15 @@ enum SharedStore {
             widgetProfileGroupIDs: widgetProfileGroupIDs
         )
     }
-    private static let sharedLocation: (id: String, url: URL)? = {
-        for id in groupCandidates {
-            if let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) {
-                let url = id == configuredGroupID
-                    ? container
-                    : container.appendingPathComponent(applicationBundleIdentifier, isDirectory: true)
-                return (id, url)
-            }
+    // A failed lookup at launch can succeed after unlocking or returning to the app.
+    private static var sharedLocation: (id: String, url: URL)? {
+        SharedGroupPlan.location(in: groupCandidates) { id in
+            guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) else { return nil }
+            return id == configuredGroupID
+                ? container
+                : container.appendingPathComponent(applicationBundleIdentifier, isDirectory: true)
         }
-        return nil
-    }()
+    }
     static var groupID: String { sharedLocation?.id ?? configuredGroupID }
     static var hasSharedContainer: Bool { sharedLocation != nil }
     private static var localDirectory: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("VillageTracker") }
@@ -61,17 +53,59 @@ enum SharedStore {
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base
     }
+    private static var store: DatabaseStore {
+        DatabaseStore(localDirectory: localDirectory, sharedDirectory: sharedLocation?.url)
+    }
+    static func synchronize() throws -> DatabaseStore.Snapshot {
+        try commit { _ in }.snapshot
+    }
     static func load() throws -> Database {
+        try synchronize().database ?? Database()
+    }
+    static func commit<T>(_ operation: (inout Database) throws -> T) throws -> (value: T, snapshot: DatabaseStore.Snapshot) {
         hydrateGameDataOverrides()
-        let file = try directory().appendingPathComponent("database.json")
-        return try read(file)
+        let storage = store
+        return try storage.update { database in
+            let value = try operation(&database)
+            UpgradeDurations.fillEstimates(in: &database, directory: storage.sharedDirectory ?? storage.localDirectory,
+                                           overrides: GameDataOverrides.current.durations)
+            return value
+        }
+    }
+    static func update<T>(_ operation: (inout Database) throws -> T) throws -> T {
+        try commit(operation).value
     }
     static func loadShared() throws -> Database {
+        let snapshot = try loadWidgetSnapshot()
+        return snapshot.source == .shared ? snapshot.database : Database()
+    }
+    static func loadWidgetSnapshot() throws -> DatabaseStore.WidgetSnapshot {
         guard let location = sharedLocation else {
             throw TrackerError.message("小组件暂时无法读取共享数据。请在应用「设置 → 小组件共享检查」查看连接状态。")
         }
+        var snapshot = try DatabaseStore.readForWidget(in: location.url)
+        guard !snapshot.database.accounts.isEmpty else { return snapshot }
         hydrateGameDataOverrides()
-        return try read(location.url.appendingPathComponent("database.json"))
+        // A widget can be requested after an update before the app has reopened.
+        UpgradeDurations.fillEstimates(in: &snapshot.database, directory: location.url, overrides: GameDataOverrides.current.durations)
+        return snapshot
+    }
+    private static func placeholderURL(family: Int) -> URL? {
+        sharedLocation?.url.appendingPathComponent("widget-placeholder-\(family).txt")
+    }
+    static func setPlaceholderAccount(_ identifier: String?, family: Int) {
+        guard let url = placeholderURL(family: family) else { return }
+        guard let identifier else {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        let data = Data(identifier.utf8)
+        guard (try? Data(contentsOf: url)) != data else { return }
+        try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+    static func placeholderAccount(family: Int) -> String? {
+        guard let url = placeholderURL(family: family) else { return nil }
+        return try? String(contentsOf: url, encoding: .utf8)
     }
     static func loadGameDataPatch() -> GameDataPatch? {
         let embedded = GameDataPatch.embedded
@@ -93,48 +127,23 @@ enum SharedStore {
             GameDataOverrides.set(patch)
         }
     }
-    private static func read(_ file: URL) throws -> Database {
-        guard FileManager.default.fileExists(atPath: file.path) else { return Database() }
-        do { return try JSONDecoder().decode(Database.self, from: Data(contentsOf: file)) }
-        catch { throw TrackerError.message("无法读取本地数据，已保留原文件。请从备份恢复，避免覆盖已有账号。\n\(error.localizedDescription)") }
-    }
-    static func migrateLocalAccountsIfNeeded() throws {
-        guard let shared = sharedLocation?.url else { return }
-        let old = localDirectory.appendingPathComponent("database.json")
-        guard FileManager.default.fileExists(atPath: old.path), old != shared.appendingPathComponent("database.json") else { return }
-        let local = try read(old)
-        let marker = shared.appendingPathComponent("local-migration-complete")
-        guard !FileManager.default.fileExists(atPath: marker.path) else { return }
-        try update { database in
-            if database.accounts.isEmpty { database = local }
-            else {
-                for (tag, account) in local.accounts where database.accounts[tag] == nil { database.accounts[tag] = account }
-            }
-        }
-        try Data().write(to: marker, options: .atomic)
-    }
-    struct WidgetRead: Codable {
-        var date: Date
-        var groupID: String
-        var accounts: Int
-        var bundleID: String
-        var kind: String?
-        var stage: String?
-        var error: String?
-    }
-    static func recordWidgetRead(accounts: Int, kind: String? = nil, stage: String? = nil, error: String? = nil) {
+    typealias WidgetRead = WidgetTimelineRead
+    static func recordWidgetRead(accounts: Int, kind: String? = nil, stage: String? = nil, error: String? = nil,
+                                 revision: Data? = nil) {
         if let kind {
-            recordActivity(accounts: accounts, kind: kind, stage: stage, error: error, file: "widget-read-\(kind).json")
+            recordActivity(accounts: accounts, kind: kind, stage: stage, error: error, revision: revision, file: "widget-read-\(kind).json")
         }
-        recordActivity(accounts: accounts, kind: kind, stage: stage, error: error, file: "widget-read.json")
+        recordActivity(accounts: accounts, kind: kind, stage: stage, error: error, revision: revision, file: "widget-read.json")
     }
     static func recordWidgetQuery(accounts: Int, error: String? = nil) {
         let stage = error == nil ? "account-query" : "account-query-error"
         recordActivity(accounts: accounts, kind: "configurable", stage: stage, error: error, file: "widget-query.json")
     }
-    private static func recordActivity(accounts: Int, kind: String?, stage: String?, error: String?, file: String) {
+    private static func recordActivity(accounts: Int, kind: String?, stage: String?, error: String?, revision: Data? = nil, file: String) {
         guard let shared = sharedLocation else { return }
-        let status = WidgetRead(date: Date(), groupID: shared.id, accounts: accounts, bundleID: Bundle.main.bundleIdentifier ?? "", kind: kind, stage: stage, error: error)
+        let status = WidgetRead(date: Date(), groupID: shared.id, accounts: accounts, bundleID: Bundle.main.bundleIdentifier ?? "",
+                                kind: kind, stage: stage, error: error, build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+                                revision: revision)
         if let data = try? JSONEncoder().encode(status) { try? data.write(to: shared.url.appendingPathComponent(file), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
     }
     static func lastWidgetRead() -> WidgetRead? {
@@ -152,24 +161,5 @@ enum SharedStore {
     static func lastWidgetQuery() -> WidgetRead? {
         guard let shared = sharedLocation, let data = try? Data(contentsOf: shared.url.appendingPathComponent("widget-query.json")) else { return nil }
         return try? JSONDecoder().decode(WidgetRead.self, from: data)
-    }
-    static func update<T>(_ operation: (inout Database) throws -> T) throws -> T {
-        let directory = try directory()
-        let descriptor = open(directory.appendingPathComponent("database.lock").path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
-        guard descriptor >= 0 else { throw TrackerError.message("无法锁定数据文件。") }
-        defer { close(descriptor) }
-        guard flock(descriptor, LOCK_EX) == 0 else { throw TrackerError.message("数据正在写入，请稍后重试。") }
-        defer { flock(descriptor, LOCK_UN) }
-        var database = try load()
-        let result = try operation(&database)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let data = try encoder.encode(database)
-        let file = directory.appendingPathComponent("database.json")
-        if FileManager.default.fileExists(atPath: file.path) {
-            try Data(contentsOf: file).write(to: directory.appendingPathComponent("database.backup.json"), options: .atomic)
-        }
-        try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        return result
     }
 }

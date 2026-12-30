@@ -55,8 +55,8 @@ report = {
     "signature_type": "ad-hoc; valid installation signing and provisioning profiles still required",
     "lc_sign_entitlements_file": "LCSign-AppGroups.plist",
     "real_device_test": "not performed",
-    "widget_desktop_verified": False,
-    "known_issue": "iOS 26.5 simulator SpringBoard crashes while adding a widget; unresolved",
+    "widget_desktop_verified": None,
+    "widget_desktop_test": "not assessed by static IPA validation",
 }
 checksum_lines = (root / "dist/SHA256SUMS.txt").read_text().splitlines()
 assert f"{report['sha256']}  {ipa.name}" in checksum_lines
@@ -68,6 +68,8 @@ with tempfile.TemporaryDirectory(prefix=f"validate-ipa-b{build}-", dir=root / "b
     stage = Path(temporary)
     with zipfile.ZipFile(ipa) as archive:
         assert archive.testzip() is None
+        catalogs = [name for name in archive.namelist() if name.endswith("/UpgradeIcons.plist")]
+        assert catalogs == ["Payload/VillageTracker.app/UpgradeIcons.plist"], catalogs
         report["zip_crc_verified"] = True
         for item in archive.infolist():
             relative = Path(item.filename)
@@ -79,6 +81,7 @@ with tempfile.TemporaryDirectory(prefix=f"validate-ipa-b{build}-", dir=root / "b
                 os.chmod(stage / relative, stat.S_IMODE(item.external_attr >> 16))
 
     app = stage / "Payload/VillageTracker.app"
+    assert (app / "UpgradeIcons.plist").read_bytes() == (source_app / "UpgradeIcons.plist").read_bytes()
     bundles = (app, app / "PlugIns/VillageTrackerWidget.appex")
     assert list((app / "PlugIns").glob("*.appex")) == [bundles[1]]
     assert not list(app.rglob("*.xctest"))
@@ -115,8 +118,20 @@ with tempfile.TemporaryDirectory(prefix=f"validate-ipa-b{build}-", dir=root / "b
         signature = run("/usr/bin/codesign", "--display", "--verbose=4", str(bundle))[1].decode()
         assert "Signature=adhoc" in signature
         assert not (bundle / "embedded.mobileprovision").exists()
-        metadata = (bundle / "Metadata.appintents/extract.actionsdata").read_bytes()
-        assert all(name in metadata for name in (b"VillageWidgetIntent", b"VillageEntity", b"VillageQuery"))
+        metadata = json.loads((bundle / "Metadata.appintents/extract.actionsdata").read_bytes())
+        assert "VillageEntity" in metadata["entities"] and "VillageQuery" in metadata["queries"]
+        intent = metadata["actions"]["VillageWidgetIntent"]
+        parameters = {parameter["name"]: parameter for parameter in intent["parameters"]}
+        assert parameters["account"]["isOptional"] and parameters["accountID"]["isOptional"]
+        assert parameters["account"]["valueType"]["entity"]["wrapper"]["typeName"] == "VillageEntity"
+        # AppIntents encodes String as primitive type 0. Input type order varies between targets.
+        assert parameters["accountID"]["valueType"]["primitive"]["wrapper"]["typeIdentifier"] == 0
+        summary = intent["actionConfiguration"]["actionSummary"]["wrapper"]["otherParameterIdentifiers"]
+        assert sorted(summary) == ["accountID", "style", "theme"], (bundle.name, summary)
+        assert set(summary) <= parameters.keys()
+        binary = executable.read_bytes()
+        for kind in (b"VillageTrackerCurrentV2", b"VillageTrackerConfiguredV2"):
+            assert kind in binary, (bundle.name, kind)
         report["bundles"].append({
             "name": bundle.name,
             "display_name": info["CFBundleDisplayName"],

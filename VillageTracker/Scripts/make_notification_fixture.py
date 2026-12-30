@@ -8,7 +8,7 @@ from pathlib import Path
 parser = argparse.ArgumentParser()
 parser.add_argument('--seconds', type=int, default=120)
 parser.add_argument('--output', default='dist/notification-test.json')
-parser.add_argument('--cooldowns', action='store_true', help='Also test the three cooldown notifications, 5/10/15 seconds after the upgrade.')
+parser.add_argument('--cooldowns', action='store_true', help='Test both helpers together 5 seconds after the upgrade and the Clock Tower 15 seconds after it.')
 args = parser.parse_args()
 if not 10 <= args.seconds <= 3600:
     parser.error('seconds must be between 10 and 3600')
@@ -26,7 +26,7 @@ if args.cooldowns:
     data['boosts'] = {'clocktower_cooldown': args.seconds + 15}
     data['helpers'] = [
         {'data': 93000000, 'lvl': 8, 'helper_cooldown': args.seconds + 5},
-        {'data': 93000001, 'lvl': 4, 'helper_cooldown': args.seconds + 10},
+        {'data': 93000001, 'lvl': 4, 'helper_cooldown': args.seconds + 5},
     ]
 path = Path(args.output)
 path.parent.mkdir(parents=True, exist_ok=True)

@@ -12,7 +12,7 @@ struct WidgetSharingView: View {
     var body: some View {
         List {
             Section("共享状态") {
-                Label(SharedStore.hasSharedContainer ? "应用可访问共享容器" : "当前签名未授权共享容器",
+                Label(SharedStore.hasSharedContainer ? "应用可访问共享容器" : "共享容器暂时不可用",
                       systemImage: SharedStore.hasSharedContainer ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .foregroundStyle(SharedStore.hasSharedContainer ? Color.green : Color.orange)
                 LabeledContent("应用内账号", value: "\(model.database.accounts.count)")
@@ -28,13 +28,15 @@ struct WidgetSharingView: View {
                 LabeledContent("已添加卡片", value: installedCards.isEmpty ? "未读取到" : installedCards.joined(separator: "、"))
                 if let problem { Text(problem).font(.caption).foregroundStyle(.orange) }
                 Button("同步账号并刷新小组件") {
-                    do {
-                        try SharedStore.migrateLocalAccountsIfNeeded()
-                        model.load()
-                        WidgetTimelineRefresh.reloadAllWidgets()
-                        check()
-                        model.showToast(SharedStore.hasSharedContainer ? "已请求刷新，稍后可重新检查小组件读取记录。" : "应用与小组件暂时无法共享数据，请检查安装配置。")
-                    } catch { problem = error.localizedDescription }
+                    guard let snapshot = model.load() else { problem = model.databaseError; return }
+                    model.refreshWidgets(after: snapshot)
+                    check()
+                    guard snapshot.widgetSynced else {
+                        model.showToast("共享暂时不可用，村庄数据已保留在本机。")
+                        return
+                    }
+                    model.showToast("已请求刷新，稍后可重新检查小组件读取记录。")
+                    Task { await model.synchronizeNotifications() }
                 }
                 Button("重新检查") { check() }
                 ShareLink(item: diagnosticText) { Label("分享小组件诊断", systemImage: "square.and.arrow.up") }
@@ -65,7 +67,7 @@ struct WidgetSharingView: View {
     }
     private var diagnosticText: String {
         """
-        COC小助手 \(UpdateService.shared.current.text) 小组件诊断
+        COC小助手 \(UpdateService.shared.current.text)（构建 \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "未知")）小组件诊断
         主应用：\(Bundle.main.bundleIdentifier ?? "未知")
         桌面扩展：\(SharedStore.widgetBundleIdentifier ?? "未找到")
         共享组：\(SharedStore.groupID)
@@ -96,7 +98,8 @@ struct WidgetSharingView: View {
         guard let read else { return "无记录" }
         let date = read.date.formatted(date: .numeric, time: .standard)
         let error = read.error.map { " / 错误：\($0)" } ?? ""
-        return "\(date) / \(stageDescription(read.stage)) / \(read.accounts) 个账号\(error)"
+        let build = read.build.map { " / 构建 \($0)" } ?? ""
+        return "\(date)\(build) / \(stageDescription(read.stage)) / \(read.accounts) 个账号\(error)"
     }
     private var queryReadSummary: String {
         guard let queryRead else { return "无记录" }
@@ -108,9 +111,15 @@ struct WidgetSharingView: View {
         switch stage {
         case "placeholder": return "占位视图，尚未返回时间线"
         case "placeholder-data": return "占位阶段已读取共享数据"
+        case "placeholder-missing": return "占位阶段尚未取得账号或共享数据"
+        case "placeholder-backup": return "占位阶段已读取备份"
         case "placeholder-error": return "占位阶段读取共享数据失败"
         case "timeline": return "时间线已载入"
+        case "timeline-backup": return "时间线暂用备份，稍后重试"
+        case "timeline-missing": return "时间线尚未取得共享数据，稍后重试"
         case "snapshot": return "快照已载入"
+        case "snapshot-backup": return "快照暂用备份"
+        case "snapshot-missing": return "快照尚未取得共享数据"
         case "timeline-error": return "时间线读取失败"
         case "snapshot-error": return "快照读取失败"
         case "timeline-starting": return "开始生成时间线"

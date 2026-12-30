@@ -1,5 +1,4 @@
 import AppIntents
-import WidgetKit
 
 struct ImportVillageIntent: AppIntent {
     static var title: LocalizedStringResource = "导入部落冲突数据"
@@ -9,14 +8,12 @@ struct ImportVillageIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let parsed = try ExportParser.parse(exportText)
-        let changed = try SharedStore.update { database in
-            let changed = ExportParser.merge(parsed, into: &database)
-            WidgetAccountSelection.select(parsed.tag, in: &database)
-            return changed
-        }
-        WidgetTimelineRefresh.reloadAllWidgets()
+        let result = try AppModel.shared.commitImport(parsed)
         let report = await NotificationService.shared.synchronize()
-        if !changed { return .result(dialog: "这份数据已导入，当前数据未改变。") }
+        // Notification scheduling starts immediately; keep the shortcut alive
+        // until WidgetKit has acknowledged the import or received its retry.
+        await result.refresh?.value
+        if !result.changed { return .result(dialog: "这份数据已导入，当前数据未改变。") }
         if let error = report.error { throw TrackerError.message("数据已保存，但通知排程失败：\(error)") }
         if !report.allowed { return .result(dialog: "村庄已导入。请打开COC小助手并允许通知，才能收到升级完成提醒。") }
         let database = try SharedStore.load()

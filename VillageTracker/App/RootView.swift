@@ -43,8 +43,15 @@ struct DashboardView: View {
                         )
                     }
                     NotificationStatusCard(compact: true)
-                    if model.database.accounts.isEmpty { welcome }
-                    else {
+                    if let error = model.databaseError {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("村庄数据暂时无法读取", systemImage: "exclamationmark.triangle")
+                                .font(.headline)
+                            Text(error).font(.footnote).foregroundStyle(.secondary)
+                            Button("重新读取") { Task { await model.activate() } }.buttonStyle(.bordered)
+                        }.trackerCard()
+                    } else if model.database.accounts.isEmpty { welcome }
+                    if !model.database.accounts.isEmpty {
                         if model.database.accounts.count > 1 { accountSelector }
                         ForEach(model.visibleAccounts) { account in accountCard(account, date: context.date) }
                         Text("进度依据最近一次游戏导出计算。使用宝石、魔法物品或更换升级后，请重新导出同步。")
@@ -517,7 +524,7 @@ struct DashboardUpgradeRow: View {
                     }
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing, spacing: 3) {
-                        Text((item.durationEstimated ? "≈" : "") + "\(Int(item.progress(at: date) * 100))%")
+                        Text(item.progressText(at: date))
                             .font(.system(size: 9, weight: .semibold)).monospacedDigit().foregroundStyle(color)
                             .padding(.horizontal, 5).padding(.vertical, 1).background(color.opacity(0.10), in: Capsule())
                         Text(CompletionTime.text(completion)).font(.system(size: 10)).monospacedDigit()

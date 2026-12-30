@@ -2,6 +2,24 @@ import Foundation
 
 enum UpgradeDurations {
     typealias Table = [String: [String: Double]]
+    static let cacheFileName = "durations.json"
+
+    // Target-level seconds collected from ClashKing static_data.json with collect(_:depth:into:).
+    static let bundled: Table = {
+        #if SWIFT_PACKAGE
+        let bundle = Bundle.module
+        #else
+        let bundle = Bundle.main
+        #endif
+        guard let url = bundle.url(forResource: "UpgradeDurations", withExtension: "json") else { return [:] }
+        return read(from: url)
+    }()
+
+    static func read(from url: URL) -> Table {
+        guard let data = try? Data(contentsOf: url),
+              let table = try? JSONDecoder().decode(Table.self, from: data) else { return [:] }
+        return table
+    }
 
     // Builder Base 2.0 troops and Battle Copter unlock at level > 1 in game exports,
     // while ClashKing static_data.json indexes their `levels` array starting at 1.
@@ -46,18 +64,36 @@ enum UpgradeDurations {
         }
     }
 
+    // An export only supplies remaining work. Resolve it before publishing the
+    // first snapshot, including snapshots left by an interrupted earlier import.
+    static func fillEstimates(in database: inout Database, directory: URL, overrides: Table) {
+        let accounts = database.accounts.filter { $0.value.upgrades.contains(where: \.durationEstimated) }
+        guard !accounts.isEmpty else { return }
+        let cached = read(from: directory.appendingPathComponent(cacheFileName))
+        let catalog = merge(base: bundled, override: cached)
+        let table = merge(base: catalog, override: overrides)
+        for (tag, var account) in accounts {
+            for index in account.upgrades.indices where account.upgrades[index].durationEstimated {
+                apply(table, to: &account.upgrades[index], preserveUnlisted: true)
+            }
+            database.accounts[tag] = account
+        }
+    }
+
     static func apply(_ table: Table, to account: inout Account, preserveUnlisted: Bool = false) {
         for index in account.upgrades.indices {
-            let item = account.upgrades[index]
-            // A previous level's duration is not the newly released level's
-            // duration. Missing target levels must retain the estimated label.
-            if let duration = table[String(item.dataID)]?[String(item.targetLevel)],
-               duration.isFinite, duration > 0, duration >= item.rawSeconds - 60 {
-                account.upgrades[index].duration = max(duration, item.rawSeconds)
-                account.upgrades[index].durationEstimated = false
-            } else if !preserveUnlisted {
-                account.upgrades[index].durationEstimated = true
-            }
+            apply(table, to: &account.upgrades[index], preserveUnlisted: preserveUnlisted)
+        }
+    }
+
+    private static func apply(_ table: Table, to item: inout Upgrade, preserveUnlisted: Bool) {
+        // A previous level's duration is not the newly released level's duration.
+        if let duration = table[String(item.dataID)]?[String(item.targetLevel)],
+           duration.isFinite, duration > 0, duration >= item.rawSeconds - 60 {
+            item.duration = max(duration, item.rawSeconds)
+            item.durationEstimated = false
+        } else if !preserveUnlisted {
+            item.durationEstimated = true
         }
     }
 

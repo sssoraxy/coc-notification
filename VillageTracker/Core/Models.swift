@@ -49,6 +49,11 @@ struct Upgrade: Codable, Identifiable, Equatable {
         guard duration > 0 else { return now >= end ? 1 : 0 }
         return min(1, max(0, 1 - end.timeIntervalSince(now) / duration))
     }
+    func progressText(at now: Date) -> String {
+        let percent = progress(at: now) * 100
+        if percent > 0 && percent < 1 { return "<1%" }
+        return (durationEstimated ? "≈" : "") + "\(Int(percent))%"
+    }
 }
 
 enum BoostKind: String, Codable, CaseIterable, Identifiable {
@@ -303,6 +308,8 @@ struct WarCache: Codable, Equatable {
 struct Database: Codable, Equatable {
     var version = 1
     var accounts: [String: Account] = [:]
+    // Only needed if an account is removed before the first App Group connection.
+    var pendingRemovals: Set<String>?
     var settings = Settings()
     var wars: [String: WarCache] = [:]
     var orderedAccounts: [Account] {

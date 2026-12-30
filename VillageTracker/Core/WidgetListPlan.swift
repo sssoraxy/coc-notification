@@ -11,6 +11,22 @@ enum WidgetAccountSelection {
         return tag
     }
 
+    // WidgetKit supplies the family but no intent for a placeholder. Never
+    // reuse one card's selection for a different card of the same size.
+    static func placeholderAccounts(_ cards: [(family: Int, identifier: String?)]) -> [Int: String] {
+        Dictionary(grouping: cards, by: { $0.family }).compactMapValues { group in
+            guard let identifier = group.first?.identifier,
+                  group.allSatisfy({ $0.identifier == identifier }) else { return nil }
+            return identifier
+        }
+    }
+
+    static func canDisplayFallback(for identifier: String?, in database: Database) -> Bool {
+        guard let identifier else { return database.accounts.count == 1 }
+        if identifier == currentID || identifier == allID { return !database.accounts.isEmpty }
+        return database.accounts[identifier] != nil
+    }
+
     static func select(_ tag: String?, in database: inout Database) {
         database.settings.widgetAccountTag = tag.flatMap { database.accounts[$0] == nil ? nil : $0 }
     }

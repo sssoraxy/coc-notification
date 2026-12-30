@@ -8,7 +8,8 @@ final class VillageTrackerUITests: XCTestCase {
     func testCompletionDatesNotificationControlsAndOptionalUpdate() {
         continueAfterFailure = false
         app.launchArguments = ["--ui-testing", "--ui-preview", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
-        app.launchEnvironment["VILLAGE_UI_TEST_UPDATE"] = "1.6.0"
+        let availableVersion = "1.6.1"
+        app.launchEnvironment["VILLAGE_UI_TEST_UPDATE"] = availableVersion
         app.launch()
         XCTAssertTrue(app.buttons["importVillageButton"].waitForExistence(timeout: 20))
         let count = app.staticTexts["scheduledNotificationCount"]
@@ -27,35 +28,31 @@ final class VillageTrackerUITests: XCTestCase {
         screenshot("1.5.0-02-通知设置")
         let update = app.descendants(matching: .any).matching(identifier: "availableRelease").firstMatch
         reveal(update)
-        XCTAssertTrue(update.label.contains("1.6.0"))
+        XCTAssertTrue(update.label.contains(availableVersion))
         XCTAssertTrue(app.buttons["checkReleaseUpdate"].exists)
         XCTAssertFalse(app.alerts.firstMatch.exists)
         screenshot("1.5.0-03-可选更新")
     }
 
-    func testWidgetPreviewLayoutAndSettingsGuideRemoval() {
+    func testWidgetSettingsKeepControlsWithoutStandalonePreview() {
         continueAfterFailure = false
         app.launchArguments = ["--ui-testing", "--ui-preview", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
         XCTAssertTrue(app.buttons["importVillageButton"].waitForExistence(timeout: 20))
 
         app.tabBars.buttons["设置"].tap()
+        let sharing = app.cells.containing(.staticText, identifier: "小组件共享检查").firstMatch
+        reveal(sharing)
         XCTAssertFalse(app.staticTexts["添加小组件与自动化教程"].exists)
-        let preview = app.buttons["预览桌面卡片"]
-        reveal(preview)
-        preview.tap()
-
-        XCTAssertTrue(app.navigationBars["桌面卡片预览"].waitForExistence(timeout: 5))
-        let sampleVillage = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "示例村庄")).firstMatch
-        XCTAssertTrue(sampleVillage.exists)
-        XCTAssertTrue(app.staticTexts["小号"].exists)
-        XCTAssertTrue(app.staticTexts["中号"].exists)
-        XCTAssertTrue(app.staticTexts["大号"].exists)
-        for identifier in ["previewAccountPicker", "previewThemePicker", "previewStylePicker"] {
-            XCTAssertTrue(app.descendants(matching: .any).matching(identifier: identifier).firstMatch.exists)
+        XCTAssertFalse(app.buttons["预览桌面卡片"].exists)
+        XCTAssertFalse(app.staticTexts["预览桌面卡片"].exists)
+        for label in ["当前桌面账号", "主题与卡片风格", "进度样式"] {
+            let control = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+            XCTAssertTrue(control.exists, label)
         }
-        XCTAssertTrue(app.buttons["设为默认外观"].exists)
-        screenshot("桌面卡片预览")
+        screenshot("桌面小组件设置")
+        sharing.tap()
+        XCTAssertTrue(app.navigationBars["小组件共享检查"].waitForExistence(timeout: 5))
     }
 
     func testDashboardPotionsAddRemoveAndRestoreOriginalTimes() throws {
@@ -226,6 +223,13 @@ final class VillageTrackerUITests: XCTestCase {
         waitForToastToDisappear()
 
         relaunchWithClipboard(try export(age: 0, tag: "#OTHER01"))
+        let recoverURL = try XCTUnwrap(URL(string: "rapsvillagetracker://recover-widgets"))
+        XCUIDevice.shared.system.open(recoverURL)
+        XCTAssertTrue(toast.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["syncVillage-#UITEST0001"].exists)
+        XCTAssertFalse(app.buttons["syncVillage-#OTHER01"].exists)
+        waitForToastToDisappear()
+
         XCUIDevice.shared.system.open(syncURL)
         dismissSystemAlert()
         XCTAssertTrue(app.buttons["syncVillage-#OTHER01"].waitForExistence(timeout: 20))
@@ -453,6 +457,50 @@ final class VillageTrackerUITests: XCTestCase {
         XCTAssertEqual(follows.value as? String, "1")
         app.tabBars.buttons["升级"].tap()
         screenshot("05-首页-恢复跟随系统")
+    }
+
+    func testVillageNameFeedbackAndPersistenceFromBothSettingsEntrances() {
+        continueAfterFailure = false
+        app.launchArguments = ["--ui-testing", "--ui-preview", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launchEnvironment["VILLAGE_UI_TEST_PREVIEW_EXPORT"] = #"{"tag":"HOME","buildings":[{"data":1000008,"lvl":2,"timer":86400}]}"#
+        app.launch()
+        let actions = app.descendants(matching: .any).matching(identifier: "villageActions-#HOME").firstMatch
+        XCTAssertTrue(actions.waitForExistence(timeout: 20))
+        actions.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let manage = app.buttons["管理账号"]
+        XCTAssertTrue(manage.waitForExistence(timeout: 8))
+        manage.tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5))
+        app.buttons["保存名称"].tap()
+        XCTAssertTrue(app.staticTexts["村庄名称不能为空。"].waitForExistence(timeout: 3))
+        field.tap()
+        field.typeText("  2468  ")
+        app.buttons["保存名称"].tap()
+        let saved = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "已保存村庄名称")).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 3))
+        XCTAssertEqual(field.value as? String, "2468")
+        app.buttons["关闭"].tap()
+        XCTAssertTrue(waitFor(NSPredicate(format: "exists == false"), element: field))
+        app.terminate()
+
+        app.launchArguments.insert("--keep-preview-data", at: 2)
+        app.launch()
+        XCTAssertTrue(app.staticTexts["2468"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["设置"].tap()
+        let account = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "#HOME")).firstMatch
+        reveal(account)
+        account.tap()
+        app.buttons["恢复自动名称"].tap()
+        let restored = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "已恢复自动名称")).firstMatch
+        XCTAssertTrue(restored.waitForExistence(timeout: 3))
+        XCTAssertEqual(field.value as? String, "#HOME")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["#HOME"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["upgrade-1000008_3_buildings_1"].exists)
     }
 
     func testAccountNotificationManagement() throws {

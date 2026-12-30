@@ -25,6 +25,56 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(WidgetAccountSelection.tag(for: "#A", in: restored), "#A")
         XCTAssertNil(WidgetAccountSelection.tag(for: WidgetAccountSelection.allID, in: restored))
     }
+    func testOnlyMatchingConfiguredTimelineCanSuppressTheRetry() throws {
+        var db = database()
+        WidgetAccountSelection.select("#B", in: &db)
+        var read = WidgetTimelineRead(date: now, groupID: "group.test", accounts: 2, bundleID: "test.widget",
+                                      kind: "configurable", stage: "timeline", build: "40")
+        func confirmed(_ cards: [(Int, String?)] = [(2, "#A")]) -> Bool {
+            read.confirmsConfiguredTimeline(since: now, build: "40", database: db, cards: cards)
+        }
+        // Prior installations did not include a revision in this file.
+        read = try JSONDecoder().decode(WidgetTimelineRead.self, from: JSONEncoder().encode(read))
+        XCTAssertFalse(confirmed())
+        read.revision = WidgetTimelineRead.revision(family: 2, identifier: "#A", database: db)
+        XCTAssertTrue(confirmed())
+        XCTAssertFalse(confirmed([]))
+        XCTAssertFalse(confirmed([(2, nil)]))
+        XCTAssertFalse(confirmed([(2, "#B")]))
+        XCTAssertFalse(confirmed([(1, "#A")]))
+        XCTAssertFalse(confirmed([(2, "#A"), (2, "#B")]))
+        XCTAssertFalse(confirmed([(2, WidgetAccountSelection.currentID)]))
+        WidgetAccountSelection.select("#A", in: &db)
+        XCTAssertTrue(confirmed(), "A pinned widget is independent of the current selection")
+        for stage in ["timeline-starting", "snapshot", "placeholder-data", "timeline-backup", "timeline-missing"] {
+            read.stage = stage
+            XCTAssertFalse(confirmed())
+        }
+        read.stage = "timeline"
+        read.kind = "current"
+        XCTAssertFalse(confirmed())
+        read.kind = "configurable"
+        read.build = "39"
+        XCTAssertFalse(confirmed())
+        read.build = "40"
+        read.date = now.addingTimeInterval(-1)
+        XCTAssertFalse(confirmed())
+    }
+    func testPlaceholderUsesOnlyUnambiguousSelectionsAndNeverGuessesTheCurrentVillage() {
+        var database = database()
+        WidgetAccountSelection.select("#B", in: &database)
+        let hints = WidgetAccountSelection.placeholderAccounts([
+            (0, "#A"), (0, "#B"), (1, "#A"), (1, "#A"), (2, "#B"), (2, nil),
+            (3, WidgetAccountSelection.allID), (4, WidgetAccountSelection.currentID)
+        ])
+        XCTAssertEqual(hints, [1: "#A", 3: WidgetAccountSelection.allID, 4: WidgetAccountSelection.currentID])
+        XCTAssertFalse(WidgetAccountSelection.canDisplayFallback(for: hints[0], in: database))
+        XCTAssertTrue(WidgetAccountSelection.canDisplayFallback(for: hints[1], in: database))
+        XCTAssertEqual(WidgetAccountSelection.tag(for: hints[1], in: database), "#A")
+        database.accounts.removeValue(forKey: "#A")
+        XCTAssertFalse(WidgetAccountSelection.canDisplayFallback(for: hints[1], in: database))
+        XCTAssertTrue(WidgetAccountSelection.canDisplayFallback(for: nil, in: database))
+    }
     func testAllAccountsAndRemovedAccountFallback() {
         var database = database()
         WidgetAccountSelection.select("#B", in: &database)
@@ -299,5 +349,31 @@ final class WidgetTests: XCTestCase {
         let dates = WidgetTimelineSchedule.dates(database: Database(), accountTag: nil, from: now, dynamicCountdown: false)
         XCTAssertEqual(dates.count, 60)
         XCTAssertEqual(dates[1], now.addingTimeInterval(60))
+    }
+
+    func testWidgetRecoveryReloadsWithinFiveMinutesAndStillSchedulesCompletions() {
+        for dynamic in [true, false] {
+            let dates = WidgetTimelineSchedule.dates(database: database(), accountTag: "#A", from: now,
+                                                     dynamicCountdown: dynamic, recovering: true)
+            XCTAssertEqual(dates.first, now)
+            XCTAssertTrue(dates.contains(now.addingTimeInterval(61)))
+            XCTAssertEqual(dates.last, now.addingTimeInterval(300))
+            if !dynamic { XCTAssertEqual(dates[1], now.addingTimeInterval(60)) }
+        }
+        let missing = WidgetTimelineSchedule.dates(database: Database(), accountTag: nil, from: now,
+                                                   dynamicCountdown: true, recovering: true)
+        XCTAssertEqual(missing, [now, now.addingTimeInterval(300)])
+        XCTAssertFalse(TrackerLink.importsClipboard(TrackerLink.widgetRecovery))
+    }
+
+    func testConfiguredTimelinesRequestFreshDataBeforeTheLongSnapshotBatchEnds() {
+        let lastEntry = now.addingTimeInterval(3 * 3600)
+        XCTAssertEqual(WidgetTimelineSchedule.reloadDate(from: now, lastEntry: lastEntry, configurable: true),
+                       now.addingTimeInterval(1800))
+        XCTAssertEqual(WidgetTimelineSchedule.reloadDate(from: now, lastEntry: lastEntry, configurable: false), lastEntry)
+        for seconds in [60, 300] {
+            let earlier = now.addingTimeInterval(Double(seconds))
+            XCTAssertEqual(WidgetTimelineSchedule.reloadDate(from: now, lastEntry: earlier, configurable: true), earlier)
+        }
     }
 }
